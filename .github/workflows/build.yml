@@ -1,0 +1,79 @@
+name: Build ImmortalWrt
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo bash -c 'bash <(curl -s https://build-scripts.immortalwrt.org/init_build_environment.sh)'
+
+      - name: Clone ImmortalWrt source
+        run: |
+          git clone -b v25.12.2 --depth=1 https://github.com/immortalwrt/immortalwrt.git source
+
+      - name: Apply config and feeds
+        run: |
+          cp .config source/.config
+          cp feeds.conf.default source/feeds.conf.default
+          cd source
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Run DIY script
+        run: |
+          cd source
+          bash ../diy.sh
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Apply fullcone kernel patch (sonic-fullcone)
+        run: |
+          cd source
+          curl -sSL https://raw.githubusercontent.com/mufeng05/openwrt-sonic-fullcone/master/add_sonic_fullcone.sh | bash
+          echo "===== fullcone 补丁已应用，检查内核版本 ====="
+          grep '^CONFIG_LINUX' .config || true
+
+      - name: Generate full config
+        run: |
+          cd source
+          make defconfig
+          # 追加第三方插件 Lucky（diy.sh 已 clone 到 package/lucky）
+          echo 'CONFIG_PACKAGE_lucky=y' >> .config
+          echo 'CONFIG_PACKAGE_luci-app-lucky=y' >> .config
+          echo 'CONFIG_PACKAGE_luci-i18n-lucky-zh-cn=y' >> .config
+          make defconfig
+          echo "===== 插件确认 ====="
+          grep 'CONFIG_PACKAGE_luci-app' .config | head -60
+          echo "===== Lucky 确认 ====="
+          grep 'CONFIG_PACKAGE.*lucky' .config
+
+      - name: Download dependencies
+        run: |
+          cd source
+          make -j$(nproc) download
+          make -j$(nproc) download || true
+
+      - name: Build firmware
+        run: |
+          cd source
+          make -j$(nproc) V=s
+
+      - name: Package artifacts
+        run: |
+          mkdir -p artifacts
+          find source/bin/targets -type f \( -name '*.img.gz' -o -name '*.img' -o -name '*.bin' \) -exec cp {} artifacts/ \;
+          ls -lh artifacts/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: immortalwrt-firmware
+          path: artifacts/*
+          retention-days: 7
