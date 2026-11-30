@@ -21,14 +21,15 @@ git clone --depth=1 https://github.com/gdy666/luci-app-lucky package/lucky
 mkdir -p files/etc/uci-defaults
 
 # 3a. 开启 fullcone（NAT1）
+# 注意：ImmortalWrt 官方 firewall4 补丁只有全局开关 defaults.fullcone（IPv4）/ fullcone6（IPv6）
+# 没有 zone 级开关，也没有 fullcone_proto——那是 sonic-fullcone 特有的，别写错
 cat > files/etc/uci-defaults/99-fullcone <<'EOF'
 #!/bin/sh
 uci set firewall.@defaults[0].fullcone='1'
-uci set firewall.@zone[1].fullcone='1'
-uci add_list firewall.@zone[1].fullcone_proto='udp'
+uci set firewall.@defaults[0].fullcone6='0'
 uci commit firewall
 /etc/init.d/firewall restart
-logger -t fullcone "Full Cone NAT (NAT1) enabled on first boot"
+logger -t fullcone "Full Cone NAT (NAT1) enabled via built-in fullcone (defaults.fullcone=1)"
 EOF
 chmod +x files/etc/uci-defaults/99-fullcone
 
