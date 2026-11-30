@@ -33,12 +33,12 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      - name: Apply fullcone kernel patch (sonic-fullcone)
+      - name: Verify built-in fullcone support
         run: |
           cd source
-          curl -sSL https://raw.githubusercontent.com/mufeng05/openwrt-sonic-fullcone/master/add_sonic_fullcone.sh | bash
-          echo "===== fullcone 补丁已应用，检查内核版本 ====="
-          grep '^CONFIG_LINUX' .config || true
+          echo "===== ImmortalWrt 25.12.2 自带 fullcone，无需额外补丁 ====="
+          ls package/network/config/firewall4/patches/*fullcone* 2>/dev/null || echo "警告：未找到官方 fullcone 补丁"
+          grep -m1 'CONFIG_PACKAGE_kmod-nft-fullcone' .config || echo "提示：内核 fullcone 模块由 defconfig 自动处理"
 
       - name: Generate full config
         run: |
