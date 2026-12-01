@@ -2,6 +2,11 @@ name: Build ImmortalWrt
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'ImmortalWrt 版本号（如 v25.12.3），留空则用仓库里 feeds 对应的版本'
+        required: false
+        default: ''
 
 jobs:
   build:
@@ -14,9 +19,48 @@ jobs:
         run: |
           sudo bash -c 'bash <(curl -s https://build-scripts.immortalwrt.org/init_build_environment.sh)'
 
+      - name: Resolve version and feeds
+        run: |
+          # 输入了版本号就自动抓对应的 feeds commit；没输入就从 feeds.conf.default 反推
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            VER="${{ github.event.inputs.version }}"
+            echo "使用指定版本: $VER"
+            # 从官方 feeds.buildinfo 获取该版本实际使用的 feeds commit（权威来源）
+            BUILDINFO="https://downloads.immortalwrt.org/releases/${VER#v}/targets/x86/64/feeds.buildinfo"
+            CONTENT=$(curl -sS --max-time 30 "$BUILDINFO")
+            if echo "$CONTENT" | grep -q "src-git"; then
+              echo "$CONTENT" > feeds.conf.default
+              echo "feeds.conf.default 已更新为 $VER 对应版本"
+            else
+              echo "警告：无法获取 $VER 的 feeds.buildinfo，沿用仓库现有 feeds.conf.default"
+              echo "（$BUILDINFO）"
+            fi
+            echo "$VER" > .build-version
+          else
+            echo "未指定版本，从 feeds.conf.default 反推"
+            # 用 packages commit 反查版本：官方 releases/<ver>/targets/x86/64/feeds.buildinfo 里比对
+            PKG_COMMIT=$(grep '^src-git packages' feeds.conf.default | sed 's/.*\^//')
+            VER=""
+            for v in $(curl -sS --max-time 30 https://downloads.immortalwrt.org/releases/ | grep -oE '2[56]\.[0-9]+\.[0-9]+' | sort -V -u | tail -5); do
+              C=$(curl -sS --max-time 20 "https://downloads.immortalwrt.org/releases/$v/targets/x86/64/feeds.buildinfo" 2>/dev/null | grep '^src-git packages' | sed 's/.*\^//')
+              if [ "$C" = "$PKG_COMMIT" ]; then
+                VER="v$v"
+                break
+              fi
+            done
+            if [ -z "$VER" ]; then
+              VER="v25.12.2"
+              echo "反推失败，回退到默认版本 $VER"
+            fi
+            echo "识别出版本: $VER (packages commit ${PKG_COMMIT:0:12})"
+            echo "$VER" > .build-version
+          fi
+
       - name: Clone ImmortalWrt source
         run: |
-          git clone -b v25.12.2 --depth=1 https://github.com/immortalwrt/immortalwrt.git source
+          VER=$(cat .build-version)
+          echo "克隆源码 tag: $VER"
+          git clone -b "$VER" --depth=1 https://github.com/immortalwrt/immortalwrt.git source
 
       - name: Apply config and feeds
         run: |
