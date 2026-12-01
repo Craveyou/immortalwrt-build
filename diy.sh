@@ -15,6 +15,12 @@ git clone --depth=1 https://github.com/whzhni1/luci-app-lucky package/luci-app-l
 echo "--- Lucky 插件已注入（核心运行时下载，可在 LuCI 切换万吉版）---"
 ls package/luci-app-lucky/Makefile && grep -E '^PKG_NAME|^PKG_VERSION' package/luci-app-lucky/Makefile
 
+# --- 1b. 上游更新检查 LuCI 插件（本地编写，系统 → 上游更新检查）---
+# 该目录随本仓库一起提交，位于仓库根目录 luci-app-upstream-check/
+cp -r ../luci-app-upstream-check package/luci-app-upstream-check
+echo "--- 上游检查插件已注入 ---"
+grep -E '^PKG_NAME|^LUCI_DEPENDS' package/luci-app-upstream-check/Makefile
+
 # --- 2. 其他第三方插件示例（默认关闭，按需取消注释）---
 # Nikki（Mihomo 内核）
 # git clone --depth=1 https://github.com/nikkinikki-org/OpenWrt-nikki package/nikki
