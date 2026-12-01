@@ -20,10 +20,24 @@
 | HomeProxy | ✅ | 关 | 代理类，需要时手动启用；配好 DNS 再开 |
 | UPnP | ✅ | 关 | fullcone 已覆盖入站，需要时再开 |
 | Docker（dockerman） | ✅ | 关 | 引擎 `dockerd` 默认禁用，跑容器前 `/etc/init.d/dockerd enable` |
-| Lucky | ✅（第三方注入） | 按插件默认 | 后台 `IP:16601`，**首次登录立刻改 666/666** |
+| Lucky | ✅（第三方注入） | 关（核心未装） | 核心需在 LuCI 手动选版本安装，见下方说明 |
 | 其余工具（含 chrony 等） | ✅ | 正常 | — |
 
 > 首次启动脚本 `98-disable-conflicts` 负责禁用上述服务，`99-fullcone` 负责开 NAT1。两者都在 `files/etc/uci-defaults/`，只在首次开机执行一次。
+
+## Lucky 安装说明（无首启自动安装）
+
+固件里只有 **LuCI 管理插件**，**不含 Lucky 核心**。核心需刷机后手动装：
+
+1. LuCI → **服务 → Lucky**
+2. 「版本」选 **万吉版(wanji)**，「镜像源」选 **官网(r66666)**
+   - ⚠️ GitHub 源只有 ≤3.5.0 的旧版，要 3.8.1+ 必须选官网
+3. 点「检查更新」→ 选版本 → 安装
+
+装好后启用服务：`/etc/init.d/lucky enable && /etc/init.d/lucky start`
+后台地址 `http://路由器IP:16601`，**默认账号密码都是 666，第一件事改掉**。
+
+插件支持 8 种构建一键切换：标准版 / 万吉版 / Beta / XiaoJV / XiaoJV WAF / 小满 / Lucky Docker / 万吉 Docker。
 
 ## 使用步骤（约 5 分钟准备，编译 2-3 小时）
 
