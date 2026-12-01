@@ -125,12 +125,12 @@ jobs:
           cd source
           echo "===== 硬性检查：以下包必须全部在最终配置中，缺一个直接报错终止 ====="
           MISSING=""
-          for pkg in luci-app-homeproxy luci-app-dockerman docker luci-app-chrony \
-                     luci-app-lucky luci-app-upstream-check luci-theme-argon luci-app-argon-config \
-                     luci-app-smartdns luci-app-adguardhome luci-app-ttyd luci-i18n-base-zh-cn \
-                     luci-app-rustdesk-server luci-app-xlnetacc luci-app-diskman luci-app-appfilter \
-                     luci-app-nlbwmon luci-app-statistics luci-app-wol luci-app-timewol \
-                     luci-app-upnp luci-app-arpbind luci-app-autoreboot luci-app-attendedsysupgrade; do
+          for pkg in luci-app-homeproxy docker luci-app-lucky luci-app-upstream-check \
+                     luci-theme-argon luci-app-argon-config luci-app-smartdns luci-app-adguardhome \
+                     luci-app-ttyd luci-i18n-base-zh-cn luci-app-rustdesk-server luci-app-diskman \
+                     luci-app-appfilter luci-app-nlbwmon luci-app-wol luci-app-timewol \
+                     luci-app-upnp luci-app-arpbind luci-app-autoreboot luci-app-attendedsysupgrade \
+                     luci-app-mwan3 mwan3 luci-app-pbr pbr; do
             if ! grep -q "CONFIG_PACKAGE_${pkg}=y" .config; then
               echo "缺失: $pkg"
               MISSING="$MISSING $pkg"
