@@ -1,0 +1,78 @@
+#!/bin/sh
+# 上游更新定时检查 + 通知
+# 每天 4:00 检查一次，发现新版本时通过以下渠道通知（可多选）：
+#   - luci-app-email 邮件
+#   - luci-app-wechatpush 微信推送
+#   - 写入 /tmp/upstream_check.json，LuCI 页面随时可看
+
+LOG_TAG="upstream-check"
+CRON_FILE="/etc/crontabs/root"
+MARKER="/etc/config/upstream-check"
+
+# --- 1. 默认配置 ---
+if [ ! -f "$MARKER" ]; then
+    cat > "$MARKER" <<'EOF'
+config upstream 'check'
+	option enabled '1'
+	option current_tag 'v25.12.2'
+	option notify_email '0'
+	option notify_wechat '0'
+	option email_to ''
+EOF
+fi
+
+# --- 2. 写每日定时任务（每天 4:00）---
+if [ -f "$CRON_FILE" ]; then
+    grep -v 'upstream-check-daily' "$CRON_FILE" > "$CRON_FILE.tmp" 2>/dev/null || true
+    mv "$CRON_FILE.tmp" "$CRON_FILE"
+    echo "0 4 * * * /usr/libexec/upstream-notify >> /var/log/upstream-check.log 2>&1 # upstream-check-daily" >> "$CRON_FILE"
+    /etc/init.d/cron restart >/dev/null 2>&1 || true
+fi
+
+# --- 3. 通知脚本 ---
+mkdir -p /usr/libexec
+cat > /usr/libexec/upstream-notify <<'EOF'
+#!/bin/sh
+# 定时检查上游版本，有更新则发送通知
+RESULT=$(/usr/libexec/upstream-check 2>/dev/null)
+[ -z "$RESULT" ] && exit 0
+
+STATUS=$(echo "$RESULT" | grep -o '"status":"[^"]*"' | cut -d'"' -f4)
+LATEST=$(echo "$RESULT" | grep -o '"latest":"[^"]*"' | cut -d'"' -f4)
+CURRENT=$(echo "$RESULT" | grep -o '"current":"[^"]*"' | cut -d'"' -f4)
+
+[ "$STATUS" = "outdated" ] || exit 0
+
+MSG="ImmortalWrt 有新版本：${LATEST}（当前 ${CURRENT}）。请重新编译固件升级。"
+
+# 邮件通知
+if uci -q get upstream_check.check.notify_email = '1' && command -v uclient-fetch >/dev/null 2>&1; then
+    TO=$(uci -q get upstream_check.check.email_to)
+    if [ -n "$TO" ]; then
+        (
+            echo "From: root@localhost"
+            echo "To: $TO"
+            echo "Subject: ImmortalWrt upstream update"
+            echo ""
+            echo "$MSG"
+        ) | uclient-fetch -qO- --timeout=15 "smtp://127.0.0.1:25" 2>/dev/null || true
+    fi
+fi
+
+# 微信推送（通过 wechatpush 插件）
+if uci -q get upstream_check.check.notify_wechat = '1'; then
+    [ -x /usr/bin/wechatpush ] && /usr/bin/wechatpush "$MSG" >/dev/null 2>&1 || true
+fi
+
+logger -t upstream-check "$MSG"
+EOF
+chmod +x /usr/libexec/upstream-notify
+
+# --- 4. rpcd 脚本加执行权限 ---
+chmod +x /usr/libexec/upstream-check 2>/dev/null || true
+chmod +x /usr/libexec/rpcd/luci.upstream 2>/dev/null || true
+
+# --- 5. 立即跑一次，填充初始状态 ---
+/usr/libexec/upstream-check >/dev/null 2>&1 || true
+
+logger -t "$LOG_TAG" "upstream check initialized"
