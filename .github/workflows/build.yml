@@ -80,19 +80,25 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      - name: Fix rust package (bump 1.96.0 -> 1.96.1)
+      - name: Fix rust / adguardhome / golang packages
         run: |
-          # 25.12.2 feeds 锁定的 rust 1.96.0 在编译时需要从 ci-artifacts.rust-lang.org
-          # 下载预编译 LLVM，该制品已被上游清理（404），导致编译失败。
-          # 上游 packages master 已升到 1.96.1（制品有效），用其覆盖 feeds 中的 rust 包。
+          # 25.12.2 锁定 feeds 的三个包需要用上游 master 覆盖：
+          # 1. rust 1.96.0: ci-artifacts.rust-lang.org 预编译 LLVM 已 404，升到 1.96.1
+          # 2. adguardhome 0.107.79: 升到上游最新 1.0.0（需要 go 1.27）
+          # 3. golang 1.26: 升到 1.27（adguardhome 1.0.0 的 go.mod 要求 go 1.27.4）
           # 注意：必须放在 feeds install 之后执行（feeds update 会重置该目录）。
           cd source
-          rm -rf feeds/packages/lang/rust
           git clone --depth=1 https://github.com/immortalwrt/packages.git /tmp/pkgfeed-fix
+          rm -rf feeds/packages/lang/rust
           cp -a /tmp/pkgfeed-fix/lang/rust feeds/packages/lang/
+          rm -rf feeds/packages/net/adguardhome feeds/packages/lang/golang
+          cp -a /tmp/pkgfeed-fix/net/adguardhome feeds/packages/net/
+          cp -a /tmp/pkgfeed-fix/lang/golang feeds/packages/lang/
           rm -rf /tmp/pkgfeed-fix
-          echo "===== rust 覆盖确认 ====="
+          echo "===== 覆盖确认 ====="
           grep -E '^PKG_VERSION' feeds/packages/lang/rust/Makefile
+          grep -E '^PKG_VERSION' feeds/packages/net/adguardhome/Makefile
+          ls feeds/packages/lang/golang/ | grep golang1
 
       - name: Verify built-in fullcone support
         run: |
@@ -128,9 +134,9 @@ jobs:
           for pkg in luci-app-homeproxy docker luci-app-lucky luci-app-upstream-check \
                      luci-theme-argon luci-app-argon-config luci-app-smartdns luci-app-adguardhome \
                      luci-app-ttyd luci-i18n-base-zh-cn luci-app-rustdesk-server luci-app-diskman \
-                     luci-app-appfilter luci-app-nlbwmon luci-app-wol luci-app-timewol \
+                     luci-app-nlbwmon luci-app-wol luci-app-timewol \
                      luci-app-upnp luci-app-arpbind luci-app-autoreboot luci-app-attendedsysupgrade \
-                     luci-app-mwan3 mwan3 luci-app-pbr pbr; do
+                     luci-app-mwan3 mwan3 luci-app-pbr pbr luci-app-oaf appfilter kmod-oaf; do
             if ! grep -q "CONFIG_PACKAGE_${pkg}=y" .config; then
               echo "缺失: $pkg"
               MISSING="$MISSING $pkg"
