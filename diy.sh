@@ -21,6 +21,23 @@ cp -r ../luci-app-upstream-check package/luci-app-upstream-check
 echo "--- 上游检查插件已注入 ---"
 grep -E '^PKG_NAME|^LUCI_DEPENDS' package/luci-app-upstream-check/Makefile
 
+# 1c. 把本次编译的实际版本写进上游检查插件的默认配置
+#     这样升级到新版本后，插件比较的是正确的基准版本
+BUILD_VER=""
+if [ -f ../.build-version ]; then
+    BUILD_VER=$(cat ../.build-version)
+elif [ -f .build-version ]; then
+    BUILD_VER=$(cat .build-version)
+fi
+if [ -n "$BUILD_VER" ]; then
+    UPSTREAM_CFG="package/luci-app-upstream-check/root/etc/uci-defaults/98-upstream-check"
+    if [ -f "$UPSTREAM_CFG" ]; then
+        sed -i "s|option current_tag '[^']*'|option current_tag '$BUILD_VER'|" "$UPSTREAM_CFG"
+        echo "--- 上游检查基准版本已设为 $BUILD_VER ---"
+        grep current_tag "$UPSTREAM_CFG"
+    fi
+fi
+
 # --- 2. 其他第三方插件示例（默认关闭，按需取消注释）---
 # Nikki（Mihomo 内核）
 # git clone --depth=1 https://github.com/nikkinikki-org/OpenWrt-nikki package/nikki
