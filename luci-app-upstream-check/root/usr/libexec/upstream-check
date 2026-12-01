@@ -1,0 +1,52 @@
+#!/bin/sh
+# 上游版本查询后端（由 rpcd 调用，返回 JSON）
+# 数据源：ImmortalWrt 官网 releases 目录（ImmortalWrt 不发 GitHub Release）
+
+CURRENT_TAG="$(uci -q get upstream_check.current_tag || echo 'v25.12.2')"
+CACHE_FILE="/tmp/upstream_check.json"
+CACHE_TTL=21600   # 缓存 6 小时，避免频繁请求
+
+# 缓存命中则直接返回
+if [ -f "$CACHE_FILE" ]; then
+    age=$(( $(date +%s) - $(stat -c %Y "$CACHE_FILE" 2>/dev/null || echo 0) ))
+    if [ "$age" -lt "$CACHE_TTL" ]; then
+        cat "$CACHE_FILE"
+        exit 0
+    fi
+fi
+
+LATEST=$(curl -sS --max-time 20 "https://downloads.immortalwrt.org/releases/" 2>/dev/null \
+  | grep -oE '2[56]\.[0-9]+\.[0-9]+' | sort -V -u | tail -1)
+
+LUCKY_GH=$(curl -sS --max-time 15 -H "User-Agent: curl" \
+  "https://api.github.com/repos/gdy666/lucky/releases/latest" 2>/dev/null \
+  | grep -o '"tag_name": *"[^"]*"' | head -1 | sed 's/.*"tag_name": *"//;s/"//')
+
+if [ -z "$LATEST" ]; then
+    # 查询失败时若有旧缓存，返回旧数据并标记 stale
+    if [ -f "$CACHE_FILE" ]; then
+        cat "$CACHE_FILE"
+        exit 0
+    fi
+    printf '{"error":"查询失败，请检查网络连接"}\n'
+    exit 1
+fi
+
+if [ "v$LATEST" = "$CURRENT_TAG" ]; then
+    STATUS="latest"
+    MESSAGE="已是最新版本"
+else
+    STATUS="outdated"
+    MESSAGE="发现新版本 v$LATEST"
+fi
+
+# Lucky 官网版本（新版只在官网，GitHub 只有 <=3.5.0）
+LUCKY_SITE=$(curl -sS --max-time 15 "https://release.66666.host/" 2>/dev/null \
+  | grep -oE 'v3\.[0-9]+\.[0-9]+' | sort -V | tail -1)
+
+RESULT=$(printf '{"current":"%s","latest":"%s","status":"%s","message":"%s","lucky_github":"%s","lucky_site":"%s","checked":"%s"}' \
+  "$CURRENT_TAG" "v$LATEST" "$STATUS" "$MESSAGE" \
+  "${LUCKY_GH:-}" "${LUCKY_SITE:-}" "$(date '+%Y-%m-%d %H:%M')")
+
+echo "$RESULT" > "$CACHE_FILE"
+echo "$RESULT"
