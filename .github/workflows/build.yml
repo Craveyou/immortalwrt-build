@@ -108,6 +108,14 @@ jobs:
 
       - name: Apply config and generate full config
         run: |
+          # .config 完整性检查：防止编辑时换行丢失导致两行粘连
+          # （粘连行会被 defconfig 静默丢弃，导致包凭空消失）
+          BAD=$(grep -nEv '^(CONFIG_[A-Za-z0-9_-]+=("[^"]*"|y|m|n)?|#|$)' .config || true)
+          if [ -n "$BAD" ]; then
+            echo "错误：.config 存在非法行（疑似换行丢失粘连）:"
+            echo "$BAD"
+            exit 1
+          fi
           # feeds 与第三方包目录全部就绪后，才放入 .config
           cp .config source/.config
           cd source
@@ -137,7 +145,7 @@ jobs:
                      luci-app-nlbwmon luci-app-wol luci-app-timewol \
                      luci-app-upnp luci-app-arpbind luci-app-autoreboot luci-app-attendedsysupgrade \
                      luci-app-mwan3 mwan3 luci-app-pbr pbr luci-app-oaf appfilter kmod-oaf; do
-            if ! grep -q "CONFIG_PACKAGE_${pkg}=y" .config; then
+            if ! grep -qE "^CONFIG_PACKAGE_${pkg}=y" .config; then
               echo "缺失: $pkg"
               MISSING="$MISSING $pkg"
             fi
