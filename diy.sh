@@ -16,7 +16,15 @@ echo "--- Lucky 插件已注入（核心运行时下载，可在 LuCI 切换万�
 # 注意：whzhni1 仓库结构是根目录下套一层 luci-app-lucky/ 子目录
 ls package/luci-app-lucky/luci-app-lucky/Makefile && grep -E '^PKG_NAME|^PKG_VERSION' package/luci-app-lucky/luci-app-lucky/Makefile
 
-# --- 1b. 上游更新检查 LuCI 插件（本地编写，系统 → 上游更新检查）---
+# --- 1b. 应用过滤 OpenAppFilter v7.0.2（destan19 原版，替换官方旧版壳）---
+# 官方 25.12.2 feed 里 luci-app-appfilter 只是 UI，后端 appfilter 包缺失（在线 apk 才有）。
+# destan19 master（2026-10 更新，内核 6.18 编译错误已修）自带三件套：
+#   appfilter(后端) + kmod-oaf(内核模块) + luci-app-oaf(界面，带中文 po/zh_Hans)
+git clone --depth=1 https://github.com/destan19/OpenAppFilter package/openappfilter
+echo "--- OpenAppFilter 注入确认 ---"
+grep -E '^PKG_NAME|^PKG_VERSION' package/openappfilter/open-app-filter/Makefile
+
+# --- 1c. 上游更新检查 LuCI 插件（本地编写，系统 → 上游更新检查）---
 # 该目录随本仓库一起提交，位于仓库根目录 luci-app-upstream-check/
 cp -r ../luci-app-upstream-check package/luci-app-upstream-check
 echo "--- 上游检查插件已注入 ---"
@@ -85,7 +93,7 @@ done
 [ -x /etc/init.d/lucky ] && /etc/init.d/lucky disable 2>/dev/null
 
 # mwan3 / pbr：策略路由装上不开（改网关策略前先想清楚，错了会断网；需要时手动 enable）
-for svc in mwan3 pbr; do
+for svc in mwan3 pbr oaf; do
     [ -x /etc/init.d/$svc ] && /etc/init.d/$svc disable 2>/dev/null
 done
 
