@@ -93,4 +93,48 @@ chmod +x files/etc/uci-defaults/98-disable-conflicts
 # 插件会在 LuCI 中提供 8 种构建（标准/万吉/Beta/XiaoJV/小满/Docker...）一键切换。
 # 提示：LuCI 里选版本时，镜像源请选「官网」(r66666)，GitHub 源只有 <=3.5.0 的旧版。
 
+# 3d. 修改默认 LAN 网段与登录 IP
+# 改的是整段（路由器管理地址 + DHCP 池 + 客户端网段），保证客户端与网关同网段
+# LAN_IP   路由器管理 IP
+# DHCP_FROM/TO  分配给客户端的地址范围（避开管理 IP 本身）
+LAN_IP="192.168.111.14"
+LAN_NETMASK="255.255.255.0"
+DHCP_FROM="192.168.111.100"
+DHCP_TO="192.168.111.250"
+
+cat > files/etc/uci-defaults/97-lan-ip <<EOF
+#!/bin/sh
+# 修改默认 LAN 网段（编译期注入，首次启动执行一次）
+uci set network.lan.ipaddr='${LAN_IP}'
+uci set network.lan.netmask='${LAN_NETMASK}'
+
+# DHCP 地址池同步改到新网段
+uci set dhcp.lan.start='${DHCP_FROM}'
+uci set dhcp.lan.limit='$((${DHCP_TO##*.} - ${DHCP_FROM##*.}))'
+
+# 若已有 dnsmasq 池段(section 名不是 lan 的)，一并改掉
+for s in \$(uci -q show dhcp | grep "=dhcp$" | cut -d. -f2 | cut -d= -f2); do
+    if [ "\$s" != "lan" ] && [ -n "\$(uci -q get dhcp.\$s.start)" ]; then
+        uci set dhcp.\$s.start='${DHCP_FROM}'
+        uci set dhcp.\$s.limit='$((${DHCP_TO##*.} - ${DHCP_FROM##*.}))'
+    fi
+done
+
+uci commit network
+uci commit dhcp
+logger -t lan-ip "LAN IP set to ${LAN_IP}, DHCP pool ${DHCP_FROM}-${DHCP_TO}"
+EOF
+chmod +x files/etc/uci-defaults/97-lan-ip
+
+# 双保险：同时改 config_generate 里的默认值
+# 这样即使 97-lan-ip 没执行，生成的 /etc/config/network 也是新 IP
+if [ -f package/base-files/files/bin/config_generate ]; then
+    sed -i "s|192\.168\.1\.1|${LAN_IP}|g" package/base-files/files/bin/config_generate
+    echo "--- config_generate 默认 IP 已改 ---"
+    grep -n 'ipad=\${ipaddr' package/base-files/files/bin/config_generate | head -3
+fi
+
+echo "--- LAN 网段配置已注入 ---"
+echo "    管理 IP: ${LAN_IP}   DHCP 池: ${DHCP_FROM} - ${DHCP_TO}"
+
 echo "===== DIY done ====="
