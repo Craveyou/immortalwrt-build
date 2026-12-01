@@ -32,7 +32,6 @@ jobs:
           bash ../diy.sh
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-
       - name: Verify built-in fullcone support
         run: |
           cd source
@@ -47,11 +46,15 @@ jobs:
           # 追加第三方 Lucky 管理插件（diy.sh 已 clone 到 package/luci-app-lucky）
           # 注意：只编 LuCI 插件，Lucky 核心（万吉版 3.8.1）在设备首次启动时由插件自动下载
           echo 'CONFIG_PACKAGE_luci-app-lucky=y' >> .config
+          # 追加上游更新检查插件（diy.sh 已复制到 package/luci-app-upstream-check）
+          echo 'CONFIG_PACKAGE_luci-app-upstream-check=y' >> .config
           make defconfig
           echo "===== 插件确认 ====="
           grep 'CONFIG_PACKAGE_luci-app' .config | head -60
           echo "===== Lucky 确认 ====="
           grep 'CONFIG_PACKAGE.*lucky' .config
+          echo "===== 上游检查确认 ====="
+          grep 'CONFIG_PACKAGE.*upstream' .config
 
       - name: Download dependencies
         run: |
