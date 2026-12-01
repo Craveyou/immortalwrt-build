@@ -79,6 +79,21 @@ jobs:
           bash ../diy.sh
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+
+      - name: Fix rust package (bump 1.96.0 -> 1.96.1)
+        run: |
+          # 25.12.2 feeds 锁定的 rust 1.96.0 在编译时需要从 ci-artifacts.rust-lang.org
+          # 下载预编译 LLVM，该制品已被上游清理（404），导致编译失败。
+          # 上游 packages master 已升到 1.96.1（制品有效），用其覆盖 feeds 中的 rust 包。
+          # 注意：必须放在 feeds install 之后执行（feeds update 会重置该目录）。
+          cd source
+          rm -rf feeds/packages/lang/rust
+          git clone --depth=1 https://github.com/immortalwrt/packages.git /tmp/pkgfeed-fix
+          cp -a /tmp/pkgfeed-fix/lang/rust feeds/packages/lang/
+          rm -rf /tmp/pkgfeed-fix
+          echo "===== rust 覆盖确认 ====="
+          grep -E '^PKG_VERSION' feeds/packages/lang/rust/Makefile
+
       - name: Verify built-in fullcone support
         run: |
           cd source
@@ -112,7 +127,10 @@ jobs:
           MISSING=""
           for pkg in luci-app-homeproxy luci-app-dockerman docker luci-app-chrony \
                      luci-app-lucky luci-app-upstream-check luci-theme-argon luci-app-argon-config \
-                     luci-app-smartdns luci-app-adguardhome luci-app-ttyd luci-i18n-base-zh-cn; do
+                     luci-app-smartdns luci-app-adguardhome luci-app-ttyd luci-i18n-base-zh-cn \
+                     luci-app-rustdesk-server luci-app-xlnetacc luci-app-diskman luci-app-appfilter \
+                     luci-app-nlbwmon luci-app-statistics luci-app-wol luci-app-timewol \
+                     luci-app-upnp luci-app-arpbind luci-app-autoreboot luci-app-attendedsysupgrade; do
             if ! grep -q "CONFIG_PACKAGE_${pkg}=y" .config; then
               echo "缺失: $pkg"
               MISSING="$MISSING $pkg"
