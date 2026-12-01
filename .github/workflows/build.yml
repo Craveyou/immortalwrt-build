@@ -44,10 +44,9 @@ jobs:
         run: |
           cd source
           make defconfig
-          # 追加第三方插件 Lucky（diy.sh 已 clone 到 package/lucky）
-          echo 'CONFIG_PACKAGE_lucky=y' >> .config
+          # 追加第三方 Lucky 管理插件（diy.sh 已 clone 到 package/luci-app-lucky）
+          # 注意：只编 LuCI 插件，Lucky 核心（万吉版 3.8.1）在设备首次启动时由插件自动下载
           echo 'CONFIG_PACKAGE_luci-app-lucky=y' >> .config
-          echo 'CONFIG_PACKAGE_luci-i18n-lucky-zh-cn=y' >> .config
           make defconfig
           echo "===== 插件确认 ====="
           grep 'CONFIG_PACKAGE_luci-app' .config | head -60
