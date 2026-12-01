@@ -62,63 +62,18 @@ done
 # Docker：暂时不跑容器，默认不开引擎（100MB+ 内存大户，需要时 /etc/init.d/dockerd enable）
 [ -x /etc/init.d/dockerd ] && /etc/init.d/dockerd disable 2>/dev/null
 
+# Lucky：核心尚未下载（由你在 LuCI 手动选版本安装），先禁用服务避免启动报错
+# 装好核心后再 /etc/init.d/lucky enable
+[ -x /etc/init.d/lucky ] && /etc/init.d/lucky disable 2>/dev/null
+
 logger -t disable-conflicts "Conflicting services disabled by default; enable manually in LuCI"
 EOF
 chmod +x files/etc/uci-defaults/98-disable-conflicts
 
-# 3c. 首次启动自动下载并启用 Lucky 万吉版（wanji）3.8.1
-# Lucky 核心不在固件里，这里从官网拉对应架构的万吉版包并安装
-cat > files/etc/uci-defaults/97-lucky-wanji <<'EOF'
-#!/bin/sh
-LUCKY_VER="3.8.1"
-ARCH="x86_64"
-DATA_DIR="/config/lucky.daji"
-
-# 万吉版在官网 release.66666.host，路径规则：{tag}/{版本}_{variant}/{文件名}
-# 注意：GitHub release 上只有旧版（<=3.5.0），新版只在官网
-URL="https://release.66666.host/v${LUCKY_VER}/${LUCKY_VER}_wanji/lucky_${LUCKY_VER}_Linux_${ARCH}_wanji.tar.gz"
-SHA256="c81713a6260f9b6d6fb2e7a1a28494f3ff0de0b1e2b0bb53d7694c626b9c435d"
-
-need_install=1
-if [ -x /usr/bin/lucky ] && /usr/bin/lucky -v 2>/dev/null | grep -q "$LUCKY_VER"; then
-    need_install=0
-fi
-
-if [ "$need_install" = "1" ]; then
-    logger -t lucky-wanji "Downloading Lucky wanji $LUCKY_VER ..."
-    if wget -q -O /tmp/lucky_wanji.tar.gz "$URL"; then
-        # 校验 sha256（不匹配则放弃安装）
-        actual=$(sha256sum /tmp/lucky_wanji.tar.gz | awk '{print $1}')
-        if [ "$actual" = "$SHA256" ]; then
-            mkdir -p "$DATA_DIR"
-            tar -xzf /tmp/lucky_wanji.tar.gz -C /tmp 2>/dev/null
-            if [ -f /tmp/lucky ]; then
-                mv /tmp/lucky /usr/bin/lucky
-                chmod +x /usr/bin/lucky
-                logger -t lucky-wanji "Lucky wanji $LUCKY_VER installed to /usr/bin/lucky"
-            fi
-        else
-            logger -t lucky-wanji "sha256 mismatch, abort install"
-        fi
-        rm -f /tmp/lucky_wanji.tar.gz
-    else
-        logger -t lucky-wanji "Download failed: $URL"
-    fi
-fi
-
-# 告知插件使用万吉版与数据目录
-# 配置段为 config lucky 'lucky' -> UCI 路径 lucky.lucky.*
-# 插件识别的关键字段：variant(构建) / mirror(镜像源) / release_type / configdir / binpath
-uci set lucky.lucky.variant="wanji" 2>/dev/null
-uci set lucky.lucky.mirror="r66666" 2>/dev/null
-uci set lucky.lucky.release_type="stable" 2>/dev/null
-uci set lucky.lucky.configdir="$DATA_DIR" 2>/dev/null
-uci set lucky.lucky.binpath="/usr/bin/lucky" 2>/dev/null
-uci set lucky.lucky.installed_version="$LUCKY_VER" 2>/dev/null
-uci commit lucky 2>/dev/null
-
-logger -t lucky-wanji "Lucky wanji setup done (target $LUCKY_VER)"
-EOF
-chmod +x files/etc/uci-defaults/97-lucky-wanji
+# 3c. Lucky 说明
+# 不做首启自动安装：Lucky 核心（万吉版 3.8.1 等）由你在 LuCI 里
+#   系统 -> 服务 -> Lucky 手动选择构建并下载安装。
+# 插件会在 LuCI 中提供 8 种构建（标准/万吉/Beta/XiaoJV/小满/Docker...）一键切换。
+# 提示：LuCI 里选版本时，镜像源请选「官网」(r66666)，GitHub 源只有 <=3.5.0 的旧版。
 
 echo "===== DIY done ====="
