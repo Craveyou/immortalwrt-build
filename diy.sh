@@ -13,7 +13,8 @@ echo "===== DIY start ====="
 git clone --depth=1 https://github.com/whzhni1/luci-app-lucky package/luci-app-lucky
 
 echo "--- Lucky 插件已注入（核心运行时下载，可在 LuCI 切换万吉版）---"
-ls package/luci-app-lucky/Makefile && grep -E '^PKG_NAME|^PKG_VERSION' package/luci-app-lucky/Makefile
+# 注意：whzhni1 仓库结构是根目录下套一层 luci-app-lucky/ 子目录
+ls package/luci-app-lucky/luci-app-lucky/Makefile && grep -E '^PKG_NAME|^PKG_VERSION' package/luci-app-lucky/luci-app-lucky/Makefile
 
 # --- 1b. 上游更新检查 LuCI 插件（本地编写，系统 → 上游更新检查）---
 # 该目录随本仓库一起提交，位于仓库根目录 luci-app-upstream-check/
