@@ -84,6 +84,11 @@ done
 # 装好核心后再 /etc/init.d/lucky enable
 [ -x /etc/init.d/lucky ] && /etc/init.d/lucky disable 2>/dev/null
 
+# mwan3 / pbr：策略路由装上不开（改网关策略前先想清楚，错了会断网；需要时手动 enable）
+for svc in mwan3 pbr; do
+    [ -x /etc/init.d/$svc ] && /etc/init.d/$svc disable 2>/dev/null
+done
+
 logger -t disable-conflicts "Conflicting services disabled by default; enable manually in LuCI"
 EOF
 chmod +x files/etc/uci-defaults/98-disable-conflicts
