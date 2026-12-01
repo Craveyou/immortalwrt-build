@@ -62,9 +62,12 @@ jobs:
           echo "克隆源码 tag: $VER"
           git clone -b "$VER" --depth=1 https://github.com/immortalwrt/immortalwrt.git source
 
-      - name: Apply config and feeds
+      - name: Install feeds (must run BEFORE placing .config)
         run: |
-          cp .config source/.config
+          # 顺序至关重要：必须先装完 feeds 再放 .config！
+          # scripts/feeds 在 update/install 后会静默执行 make defconfig（输出被丢弃），
+          # 若 .config 此时已存在且 feed 包尚未就绪，所有插件选择会被剥成官方默认值。
+          # .config 不存在时该静默 defconfig 会直接跳过，所以先装 feeds 是安全的。
           cp feeds.conf.default source/feeds.conf.default
           cd source
           ./scripts/feeds update -a
@@ -81,24 +84,48 @@ jobs:
           cd source
           echo "===== ImmortalWrt 25.12.2 自带 fullcone，无需额外补丁 ====="
           ls package/network/config/firewall4/patches/*fullcone* 2>/dev/null || echo "警告：未找到官方 fullcone 补丁"
-          grep -m1 'CONFIG_PACKAGE_kmod-nft-fullcone' .config || echo "提示：内核 fullcone 模块由 defconfig 自动处理"
 
-      - name: Generate full config
+      - name: Apply config and generate full config
         run: |
+          # feeds 与第三方包目录全部就绪后，才放入 .config
+          cp .config source/.config
           cd source
-          make defconfig
-          # 追加第三方 Lucky 管理插件（diy.sh 已 clone 到 package/luci-app-lucky）
-          # 注意：只编 LuCI 插件，Lucky 核心（万吉版 3.8.1）在设备首次启动时由插件自动下载
+          # 追加第三方 Lucky 管理插件（diy.sh 已 clone 到 package/luci-app-lucky/luci-app-lucky）
+          # 注意：只编 LuCI 插件，Lucky 核心（万吉版）在设备首次启动后由插件手动选版下载
           echo 'CONFIG_PACKAGE_luci-app-lucky=y' >> .config
           # 追加上游更新检查插件（diy.sh 已复制到 package/luci-app-upstream-check）
           echo 'CONFIG_PACKAGE_luci-app-upstream-check=y' >> .config
+          # docker 显式选中（dockerman 的运行时依赖，防止 defconfig 静默去依赖）
+          echo 'CONFIG_PACKAGE_docker=y' >> .config
           make defconfig
           echo "===== 插件确认 ====="
-          grep 'CONFIG_PACKAGE_luci-app' .config | head -60
+          grep 'CONFIG_PACKAGE_luci-app' .config | head -60 || true
           echo "===== Lucky 确认 ====="
-          grep 'CONFIG_PACKAGE.*lucky' .config
+          grep 'CONFIG_PACKAGE.*lucky' .config || true
           echo "===== 上游检查确认 ====="
-          grep 'CONFIG_PACKAGE.*upstream' .config
+          grep 'CONFIG_PACKAGE.*upstream' .config || true
+
+      - name: Verify required packages (hard gate)
+        run: |
+          cd source
+          echo "===== 硬性检查：以下包必须全部在最终配置中，缺一个直接报错终止 ====="
+          MISSING=""
+          for pkg in luci-app-homeproxy luci-app-dockerman docker luci-app-chrony \
+                     luci-app-lucky luci-app-upstream-check luci-theme-argon luci-app-argon-config \
+                     luci-app-smartdns luci-app-adguardhome luci-app-ttyd luci-i18n-base-zh-cn; do
+            if ! grep -q "CONFIG_PACKAGE_${pkg}=y" .config; then
+              echo "缺失: $pkg"
+              MISSING="$MISSING $pkg"
+            fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "=============================================="
+            echo "错误：以下包在 defconfig 后丢失（通常是 feeds 未正确安装或包名错误）:"
+            echo "$MISSING"
+            echo "=============================================="
+            exit 1
+          fi
+          echo "全部必需包确认在列，继续编译"
 
       - name: Download dependencies
         run: |
@@ -115,6 +142,9 @@ jobs:
         run: |
           mkdir -p artifacts
           find source/bin/targets -type f \( -name '*.img.gz' -o -name '*.img' -o -name '*.bin' \) -exec cp {} artifacts/ \;
+          # 打包清单和编译配置，方便日后核对固件内容
+          find source/bin/targets -type f -name '*.manifest' -exec cp {} artifacts/ \;
+          find source/bin/targets -type f -name '*buildinfo*' -exec cp {} artifacts/ \;
           ls -lh artifacts/
 
       - name: Upload artifacts
