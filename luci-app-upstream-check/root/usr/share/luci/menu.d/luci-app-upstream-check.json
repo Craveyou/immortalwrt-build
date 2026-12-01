@@ -1,0 +1,13 @@
+{
+	"admin/system/upstream": {
+		"title": "上游更新检查",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "upstream/check"
+		},
+		"depends": {
+			"acl": [ "luci-app-upstream-check" ]
+		}
+	}
+}
