@@ -33,6 +33,14 @@ echo "--- Bandix 注入确认 ---"
 grep -E '^PKG_NAME|^PKG_VERSION' package/openwrt-bandix/openwrt-bandix/Makefile
 grep -E '^PKG_VERSION|^LUCI_DEPENDS' package/luci-app-bandix/luci-app-bandix/Makefile
 
+# --- 1b3. AdGuard Home 换 sirpdboy 第三方版（用户要求的功能丰富界面）---
+# 该版 PKG_NAME 也是 luci-app-adguardhome，与官方 feed 同名。
+# 克隆到独立目录（稍后由 build.yml 在 feeds install 之后接管：删官方包 + 移动到 package/luci-app-adguardhome）。
+# 官方核心 adguardhome（v1.0.0）仍在 .config 里，固件自带核心，第三方界面显示"未安装"也能直接用。
+git clone --depth=1 https://github.com/sirpdboy/luci-app-adguardhome package/sirpdboy-adguardhome
+echo "--- AdGuard Home 第三方版已克隆（待 build.yml 接管）---"
+grep -E '^PKG_NAME|^PKG_VERSION|^LUCI_DEPENDS' package/sirpdboy-adguardhome/luci-app-adguardhome/Makefile
+
 # --- 1c. 上游更新检查 LuCI 插件（本地编写，系统 → 上游更新检查）---
 # 该目录随本仓库一起提交，位于仓库根目录 luci-app-upstream-check/
 cp -r ../luci-app-upstream-check package/luci-app-upstream-check
