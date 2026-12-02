@@ -3,7 +3,7 @@
 		"description": "Upstream version check ACL",
 		"read": {
 			"ubus": {
-				"luci-app-upstream-check": [ "check" ]
+				"upstream-check": [ "check" ]
 			},
 			"file": {
 				"/tmp/upstream_check.json": [ "read" ]
@@ -11,7 +11,7 @@
 		},
 		"write": {
 			"ubus": {
-				"luci-app-upstream-check": [ "check" ]
+				"upstream-check": [ "check" ]
 			}
 		}
 	}
