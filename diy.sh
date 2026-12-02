@@ -24,6 +24,15 @@ git clone --depth=1 https://github.com/destan19/OpenAppFilter package/openappfil
 echo "--- OpenAppFilter 注入确认 ---"
 grep -E '^PKG_NAME|^PKG_VERSION' package/openappfilter/open-app-filter/Makefile
 
+# --- 1b2. Bandix 流量监控（eBPF，替代 nlbwmon）---
+# 官方预编译二进制包，Build/Compile 为空，不现场编 Rust；前端带 zh_Hans 中文。
+# 两个仓库须分别 clone 到 package/ 下（Makefile 用 $(TOPDIR)/feeds/luci/luci.mk）
+git clone --depth=1 https://github.com/timsaya/openwrt-bandix package/openwrt-bandix
+git clone --depth=1 https://github.com/timsaya/luci-app-bandix package/luci-app-bandix
+echo "--- Bandix 注入确认 ---"
+grep -E '^PKG_NAME|^PKG_VERSION' package/openwrt-bandix/openwrt-bandix/Makefile
+grep -E '^PKG_VERSION|^LUCI_DEPENDS' package/luci-app-bandix/luci-app-bandix/Makefile
+
 # --- 1c. 上游更新检查 LuCI 插件（本地编写，系统 → 上游更新检查）---
 # 该目录随本仓库一起提交，位于仓库根目录 luci-app-upstream-check/
 cp -r ../luci-app-upstream-check package/luci-app-upstream-check
@@ -63,6 +72,9 @@ cat > files/etc/uci-defaults/99-fullcone <<'EOF'
 #!/bin/sh
 uci set firewall.@defaults[0].fullcone='1'
 uci set firewall.@defaults[0].fullcone6='0'
+# Bandix 硬前提：关闭硬件流量卸载（eBPF 与硬件 offload 抢同一条数据路径，开着会统计失效）
+uci set firewall.@defaults[0].flow_offloading='0'
+uci set firewall.@defaults[0].flow_offloading_hw='0'
 uci commit firewall
 /etc/init.d/firewall restart
 logger -t fullcone "Full Cone NAT (NAT1) enabled via built-in fullcone (defaults.fullcone=1)"
