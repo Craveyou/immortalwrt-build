@@ -11,6 +11,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write   # 允许编译成功后创建 GitHub Release 并上传固件
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -185,3 +187,34 @@ jobs:
           name: immortalwrt-firmware
           path: artifacts/*
           retention-days: 7
+
+      - name: Publish GitHub Release
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          VER=$(cat .build-version)
+          TAG="${VER}-$(date +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
+          echo "===== 发布 Release: $TAG ====="
+          {
+            echo "## ImmortalWrt $TAG 自动编译固件"
+            echo
+            echo "- 版本: $VER | 架构: x86_64 (generic)"
+            echo "- 源码: immortalwrt/immortalwrt @ \`${GITHUB_SHA::7}\`"
+            echo "- 默认登录: http://192.168.1.1 (root 首次需 passwd)"
+            echo
+            echo "### 镜像说明"
+            echo "- **ext4-combined-efi.img.gz** — PVE/UEFI 用这个（推荐）"
+            echo "- ext4-combined.img.gz — BIOS 引导"
+            echo "- squashfs-combined*.img.gz — 支持恢复出厂，扩容麻烦"
+            echo "- rootfs / kernel.bin — 特殊用途"
+            echo
+            echo "### 已装插件（来自 .manifest）"
+            echo '```'
+            cat artifacts/*.manifest 2>/dev/null | head -100 || echo '（本次 artifact 无 manifest）'
+            echo '```'
+          } > release_notes.md
+          gh release create "$TAG" artifacts/* \
+            --title "ImmortalWrt $TAG" \
+            --notes-file release_notes.md
+          echo "===== Release 已发布: https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG ====="
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
