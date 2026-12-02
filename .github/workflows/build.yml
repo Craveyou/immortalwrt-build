@@ -142,7 +142,7 @@ jobs:
           for pkg in luci-app-homeproxy docker luci-app-lucky luci-app-upstream-check \
                      luci-theme-argon luci-app-argon-config luci-app-smartdns luci-app-adguardhome \
                      luci-app-ttyd luci-i18n-base-zh-cn luci-app-rustdesk-server luci-app-diskman \
-                     luci-app-nlbwmon luci-app-wol luci-app-timewol \
+                     bandix luci-app-bandix luci-i18n-bandix-zh-cn luci-app-wol luci-app-timewol \
                      luci-app-upnp luci-app-arpbind luci-app-autoreboot luci-app-attendedsysupgrade \
                      luci-app-mwan3 mwan3 luci-app-pbr pbr luci-app-oaf appfilter kmod-oaf; do
             if ! grep -qE "^CONFIG_PACKAGE_${pkg}=y" .config; then
