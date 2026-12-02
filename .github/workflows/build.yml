@@ -64,6 +64,22 @@ jobs:
           echo "克隆源码 tag: $VER"
           git clone -b "$VER" --depth=1 https://github.com/immortalwrt/immortalwrt.git source
 
+      - name: Cache ccache (compiler results)
+        uses: actions/cache@v4
+        with:
+          path: source/.ccache
+          key: ccache-${{ runner.os }}-${{ hashFiles('.config', 'feeds.conf.default') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-
+
+      - name: Cache downloaded source tarballs
+        uses: actions/cache@v4
+        with:
+          path: source/dl
+          key: dl-${{ runner.os }}-${{ hashFiles('feeds.conf.default') }}
+          restore-keys: |
+            dl-${{ runner.os }}-
+
       - name: Install feeds (must run BEFORE placing .config)
         run: |
           # 顺序至关重要：必须先装完 feeds 再放 .config！
@@ -134,8 +150,7 @@ jobs:
           echo 'CONFIG_PACKAGE_luci-app-lucky=y' >> .config
           # 追加上游更新检查插件（diy.sh 已复制到 package/luci-app-upstream-check）
           echo 'CONFIG_PACKAGE_luci-app-upstream-check=y' >> .config
-          # docker 显式选中（dockerman 的运行时依赖，防止 defconfig 静默去依赖）
-          echo 'CONFIG_PACKAGE_docker=y' >> .config
+          # docker 已按要求移除（2026-12-02），不要再显式加回
           make defconfig
           echo "===== 插件确认 ====="
           grep 'CONFIG_PACKAGE_luci-app' .config | head -60 || true
@@ -179,6 +194,16 @@ jobs:
         run: |
           cd source
           make -j$(nproc) V=s
+
+      - name: ccache statistics
+        run: |
+          cd source
+          echo "===== ccache 命中率统计 ====="
+          if command -v ccache >/dev/null 2>&1; then
+            CCACHE_DIR="$PWD/.ccache" ccache -s
+          else
+            echo "ccache 未安装，跳过"
+          fi
 
       - name: Package artifacts
         run: |

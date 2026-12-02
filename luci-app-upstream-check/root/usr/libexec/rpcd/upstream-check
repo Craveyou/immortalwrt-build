@@ -1,0 +1,33 @@
+#!/bin/sh
+# rpcd 插件：向上暴露 upstream-check/check 方法给 LuCI 前端
+#
+# rpcd 对 /usr/libexec/rpcd/ 下脚本的核心约定（见 rpcd 源码 plugin.c）：
+#   1. ubus 对象名 = 本文件名（不带路径），因此文件必须叫 upstream-check
+#   2. rpcd 以 "$1=list" 调用，要求输出"扁平方法签名 map"：
+#        { "check": {} }      —— key 是方法名，值是参数签名（空对象=无参数）
+#   3. 实际调用时 rpcd 以 "$1=call $2=方法名" 调用，参数 JSON 从 stdin 读入
+
+case "$1" in
+    list)
+        cat <<'EOF'
+{
+	"check": {}
+}
+EOF
+        ;;
+    call)
+        case "$2" in
+            check)
+                /usr/libexec/upstream-check
+                ;;
+            *)
+                echo '{"error":"unknown method"}'
+                exit 1
+                ;;
+        esac
+        ;;
+    *)
+        echo '{"error":"unknown command"}'
+        exit 1
+        ;;
+esac

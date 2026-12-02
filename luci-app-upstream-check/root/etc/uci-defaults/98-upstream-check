@@ -70,7 +70,7 @@ chmod +x /usr/libexec/upstream-notify
 
 # --- 4. rpcd 脚本加执行权限 ---
 chmod +x /usr/libexec/upstream-check 2>/dev/null || true
-chmod +x /usr/libexec/rpcd/luci.upstream 2>/dev/null || true
+chmod +x /usr/libexec/rpcd/upstream-check 2>/dev/null || true
 
 # --- 5. 立即跑一次，填充初始状态 ---
 /usr/libexec/upstream-check >/dev/null 2>&1 || true

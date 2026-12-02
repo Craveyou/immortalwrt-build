@@ -75,7 +75,7 @@ return view.extend({
 		else {
 			statusBox = E('div', { 'class': 'cbi-section-info' }, [
 				E('p', {}, [
-					E('strong', {}, data.message || _('已是最新版本')),
+					E('strong', {}, val(data.message || _('已是最新版本'))),
 					' ',
 					_('若需自行检查，可运行仓库中的 check-upstream.sh。')
 				])
