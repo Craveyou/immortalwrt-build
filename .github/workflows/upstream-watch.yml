@@ -9,6 +9,11 @@ on:
     # UTC 01:00 = 北京时间 09:00。GitHub 的定时任务可能延迟 10~30 分钟，属正常。
     - cron: '0 1 * * *'
   workflow_dispatch:
+    inputs:
+      test_push:
+        description: '只发一条测试消息到微信（不检查版本），用来验证推送通道'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -66,6 +71,37 @@ jobs:
             echo "上游新版比当前新: 否（当前 $CUR 已高于上游 $UP）"
           fi
 
+      - name: 推送到微信（Server酱）
+        if: steps.cmp.outputs.newer == '1'
+        env:
+          SCKEY: ${{ secrets.SERVERCHAN_KEY }}
+          CUR: ${{ steps.cur.outputs.version }}
+          UP: ${{ steps.up.outputs.stable }}
+        run: |
+          # 没配 Secret 就只发 Issue，不报错，避免整个任务标红
+          if [ -z "$SCKEY" ]; then
+            echo "未配置 SERVERCHAN_KEY，跳过微信推送（仅 Issue 通知）"
+            exit 0
+          fi
+          case "$SCKEY" in
+            SCT*|sct*) ;;
+            *) echo "::warning::SendKey 不是 SCT 开头，sctapi 端点可能不认。请用 Server酱后台 SendKey 页面给的那个。" ;;
+          esac
+
+          TITLE="ImmortalWrt 新版 v${UP}（当前 v${CUR}）"
+          DESP=$(printf '**上游发布了新的稳定版**\n\n- 上游 stable：v%s\n- 本仓库最后编译：v%s\n- 下载目录：https://downloads.immortalwrt.org/releases/%s/targets/x86/64/\n\n刷机前先 `qm snapshot 100`，刷完重跑 NAT1 验证脚本。' \
+                   "$UP" "$CUR" "$UP")
+
+          RESP=$(curl -sS --max-time 20 -X POST "https://sctapi.ftqq.com/${SCKEY}.send" \
+                   --data-urlencode "title=$TITLE" \
+                   --data-urlencode "desp=$DESP")
+          echo "Server酱返回: $RESP"
+          # 返回 {"code":0,...} 表示成功；失败时故意让任务标红，等于多一层提醒
+          printf '%s' "$RESP" | grep -qE '"code" *: *0' || {
+            echo "::error::微信推送失败，检查 SendKey 是否有效、当天 5 条免费额度是否用尽"
+            exit 1
+          }
+
       - name: 有新版本则开 Issue 并通知
         if: steps.cmp.outputs.newer == '1'
         env:
@@ -117,3 +153,20 @@ jobs:
               --assignee "$OWNER"
             echo "已创建 Issue 并 assign 给 $OWNER"
           fi
+
+      - name: 微信推送自检
+        if: inputs.test_push
+        env:
+          SCKEY: ${{ secrets.SERVERCHAN_KEY }}
+        run: |
+          if [ -z "$SCKEY" ]; then
+            echo "::error::没有配置 SERVERCHAN_KEY。去 Settings -> Secrets and variables -> Actions 新建一个 Secret，名字必须是 SERVERCHAN_KEY"
+            exit 1
+          fi
+          RESP=$(curl -sS --max-time 20 -X POST "https://sctapi.ftqq.com/${SCKEY}.send" \
+                   --data-urlencode "title=Upstream Watch 推送测试" \
+                   --data-urlencode "desp=收到这条说明 GitHub Actions 到微信的通道已经通了。以后 ImmortalWrt 上游发布新稳定版，会推到这个对话里。")
+          echo "Server酱返回: $RESP"
+          printf '%s' "$RESP" | grep -qE '"code" *: *0' \
+            && echo "测试消息已发送，去微信查看" \
+            || { echo "::error::发送失败，检查 SendKey 是否正确、是否已在 Server酱后台绑定微信"; exit 1; }
