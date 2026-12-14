@@ -208,11 +208,24 @@ jobs:
       - name: Package artifacts
         run: |
           mkdir -p artifacts
-          find source/bin/targets -type f \( -name '*.img.gz' -o -name '*.img' -o -name '*.bin' \) -exec cp {} artifacts/ \;
+          # 只收压缩镜像与单独内核。
+          # 原因：ROOTFS_PARTSIZE=2048 后，未压缩的 ext4-combined-efi.img 约 2.07 GB，
+          # 超过 GitHub Release 单文件 2 GiB 硬上限，直接发 Release 会整步失败。
+          # 需要 raw 镜像时本地 gunzip 一下即可，没必要占 2GB 又传不上去。
+          find source/bin/targets -type f \( -name '*.img.gz' -o -name '*.bin' \) -exec cp {} artifacts/ \;
           # 打包清单和编译配置，方便日后核对固件内容
           find source/bin/targets -type f -name '*.manifest' -exec cp {} artifacts/ \;
           find source/bin/targets -type f -name '*buildinfo*' -exec cp {} artifacts/ \;
+          echo "===== 产物清单 ====="
           ls -lh artifacts/
+          echo "===== 2GiB 上限预检（Release 单文件限制）====="
+          BIG=$(find artifacts -type f -size +2G 2>/dev/null)
+          if [ -n "$BIG" ]; then
+            echo "错误：以下文件超过 2GiB，会导致 Release 发布失败："
+            echo "$BIG"
+            exit 1
+          fi
+          echo "全部产物均小于 2GiB，安全"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
