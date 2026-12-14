@@ -1,0 +1,119 @@
+name: Upstream Watch
+
+# 目的：每天检查 ImmortalWrt 上游有没有发布新的稳定版，
+# 有新版本就开一个 Issue 并 assign 给仓库所有者（会触发邮件通知）。
+# 只做“发现 + 通知”，不自动编译 —— 升级前需要人工确认（fullcone / LAN 段等可能随上游变化）。
+
+on:
+  schedule:
+    # UTC 01:00 = 北京时间 09:00。GitHub 的定时任务可能延迟 10~30 分钟，属正常。
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 读取本仓库最后成功编译的版本
+        id: cur
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Release tag 形如 v25.12.2-20261202-0920-8238c4b，前缀就是编译所用版本
+          TAG=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 \
+                  --json tagName --jq '.[0].tagName // empty' 2>/dev/null || true)
+          VER=$(printf '%s' "$TAG" | sed -nE 's/^v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "当前已编译版本: ${VER:-（未知，尚无 Release）}  tag: ${TAG:-无}"
+
+      - name: 查询上游稳定版
+        id: up
+        run: |
+          JSON=$(curl -sS --max-time 30 https://downloads.immortalwrt.org/.versions.json)
+          STABLE=$(printf '%s' "$JSON" | jq -r '.stable_version // empty')
+          OLD=$(printf '%s' "$JSON" | jq -r '.oldstable_version // empty')
+          echo "stable=$STABLE" >> "$GITHUB_OUTPUT"
+          echo "oldstable=$OLD" >> "$GITHUB_OUTPUT"
+          echo "上游 stable_version: ${STABLE:-查询失败}　oldstable: ${OLD:-}"
+
+      - name: 比较版本
+        id: cmp
+        run: |
+          CUR="${{ steps.cur.outputs.version }}"
+          UP="${{ steps.up.outputs.stable }}"
+          if [ -z "$CUR" ] || [ -z "$UP" ]; then
+            echo "newer=0" >> "$GITHUB_OUTPUT"
+            echo "上游新版比当前新: 否（数据不全，跳过）"
+            exit 0
+          fi
+          if [ "$CUR" = "$UP" ]; then
+            echo "newer=0" >> "$GITHUB_OUTPUT"
+            echo "上游新版比当前新: 否（已是最新 $CUR）"
+            exit 0
+          fi
+          # sort -V 取较大者：只有上游更大才算新版本，避免我们本地超前时误报
+          HIGH=$(printf '%s\n%s\n' "$CUR" "$UP" | sort -V | tail -1)
+          if [ "$HIGH" = "$UP" ]; then
+            echo "newer=1" >> "$GITHUB_OUTPUT"
+            echo "上游新版比当前新: 是（$CUR -> $UP）"
+          else
+            echo "newer=0" >> "$GITHUB_OUTPUT"
+            echo "上游新版比当前新: 否（当前 $CUR 已高于上游 $UP）"
+          fi
+
+      - name: 有新版本则开 Issue 并通知
+        if: steps.cmp.outputs.newer == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          CUR: ${{ steps.cur.outputs.version }}
+          UP: ${{ steps.up.outputs.stable }}
+          OLD: ${{ steps.up.outputs.oldstable }}
+        run: |
+          TITLE="上游新版本 v${UP} 已发布（当前编译 v${CUR}）"
+          BODY=$(cat <<EOF
+          ## 上游发布新稳定版
+
+          | 项 | 值 |
+          |---|---|
+          | 上游 stable | **v${UP}** |
+          | 上游 oldstable | v${OLD:-—} |
+          | 本仓库最后编译 | v${CUR} |
+
+          - 官方下载目录：https://downloads.immortalwrt.org/releases/${UP}/targets/x86/64/
+          - 该版本的 feeds 锁定：https://downloads.immortalwrt.org/releases/${UP}/targets/x86/64/feeds.buildinfo
+
+          ## 是否要重编，先确认三件事
+
+          1. **fullcone 相关代码有没有变** —— 上游若改了 nftables/firewall4 行为，\`99-fullcone\` 可能失效，刷完必须重跑 NAT1 验证脚本
+          2. **LAN 默认网段** —— \`97-lan-ip\` 只在无配置首启执行；保留配置升级不会重置，但**全新写盘**会，注意别丢 \`192.168.111.0/24\`
+          3. **只看 CHANGELOG 里有没有 x86/64 或网络栈的改动**，无关的话可以等下一个版本
+
+          ## 确认要编的做法
+
+          Actions → **Build ImmortalWrt** → Run workflow → version 填 \`v${UP}\`（留空会自动反推，但填了更准）。
+
+          刷机前：\`qm snapshot 100 before-fw-${UP}\` + \`sysupgrade -b\` 导出配置。
+
+          > 本 Issue 由 \`Upstream Watch\` 自动创建，每天北京时间约 09:00 检查一次。同一版本只开一个 Issue，重复检查会追加评论。
+          EOF
+          )
+
+          # 用纯版本号做搜索词，避免中文分词影响匹配
+          EXIST=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+                    --search "v${UP} in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$EXIST" ]; then
+            echo "已有同类 Issue #$EXIST，追加评论"
+            gh issue comment "$EXIST" --repo "$GITHUB_REPOSITORY" \
+              --body "复查确认上游仍为 v${UP}，本仓库仍为 v${CUR}。$(date -u '+%Y-%m-%d %H:%M UTC')"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" --body "$BODY" \
+              --assignee "$OWNER"
+            echo "已创建 Issue 并 assign 给 $OWNER"
+          fi
