@@ -124,6 +124,21 @@ logger -t disable-conflicts "Conflicting services disabled by default; enable ma
 EOF
 chmod +x files/etc/uci-defaults/98-disable-conflicts
 
+# 3b1. SmartDNS 官方仪表盘（smartdns-ui，端口 6080）默认配置
+# 包本体已在 .config 选入（CONFIG_PACKAGE_smartdns-ui=y）；
+# smartdns init 脚本只在 UCI 的 ui=1 时才会生成 plugin smartdns_ui.so 与 smartdns-ui.ip 配置。
+# 服务本身仍由 98-disable-conflicts 默认禁用，需用 SmartDNS 时手动启用后 6080 才可访问。
+cat > files/etc/uci-defaults/96-smartdns-ui <<'EOF'
+#!/bin/sh
+if uci -q get smartdns.@smartdns[0].enabled >/dev/null 2>&1; then
+    uci set smartdns.@smartdns[0].ui='1'
+    uci set smartdns.@smartdns[0].ui_port='6080'
+    uci commit smartdns
+fi
+exit 0
+EOF
+chmod +x files/etc/uci-defaults/96-smartdns-ui
+
 # 3c. Lucky 说明
 # 不做首启自动安装：Lucky 核心（万吉版 3.8.1 等）由你在 LuCI 里
 #   系统 -> 服务 -> Lucky 手动选择构建并下载安装。

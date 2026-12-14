@@ -103,7 +103,7 @@ jobs:
           # 25.12.2 锁定 feeds（2026-09-06）里以下包落后上游稳定版，用 immortalwrt/packages master 目录覆盖：
           # 1. rust 1.96.0 -> 1.96.1（ci-artifacts.rust-lang.org 预编译 LLVM 已 404）
           # 2. adguardhome 0.107.78 -> 1.0.2（当前 master；上游最新稳定 v1.0.2；需要 go 1.27）
-          # 3. smartdns 48.4 -> 48.5（上游最新稳定 Release48.5，2026-11-20）
+          # 3. smartdns 48.4 -> 48.5（上游最新稳定 Release48.5，2026-11-20）；master 的 Makefile 同时定义官方仪表盘包 smartdns-ui
           # 4. golang 1.26 -> 1.27（adguardhome 1.0.x 的 go.mod 要求 go 1.27.4）
           # 注意：必须放在 feeds install 之后执行（feeds update 会重置该目录）。
           cd source
@@ -119,6 +119,9 @@ jobs:
           grep -E '^PKG_VERSION' feeds/packages/lang/rust/Makefile
           grep -E '^PKG_VERSION' feeds/packages/net/adguardhome/Makefile
           grep -E '^PKG_VERSION' feeds/packages/net/smartdns/Makefile
+          grep -qE 'Package/smartdns-ui|BuildPackage,smartdns-ui' feeds/packages/net/smartdns/Makefile \
+            && echo "smartdns-ui 仪表盘包定义存在" \
+            || { echo "错误：覆盖后的 smartdns Makefile 没有 smartdns-ui 包定义"; exit 1; }
           ls feeds/packages/lang/golang/ | grep golang1
 
           # AdGuard Home 换 kenzok78 第三方版：必须在 feeds install 之后删官方同名包，否则二次 update 会装回来
@@ -188,7 +191,7 @@ jobs:
           for pkg in luci-app-openclash \
                      bash ruby ruby-yaml ip-full kmod-tun kmod-nft-tproxy kmod-inet-diag unzip \
                      luci-app-lucky \
-                     luci-theme-argon luci-i18n-argon-config-zh-cn luci-app-smartdns smartdns luci-app-adguardhome adguardhome \
+                     luci-theme-argon luci-i18n-argon-config-zh-cn luci-app-smartdns smartdns smartdns-ui luci-app-adguardhome adguardhome \
                      wget-ssl ca-bundle \
                      luci-app-ttyd luci-i18n-base-zh-cn luci-app-rustdesk-server luci-app-diskman \
                      bandix luci-app-bandix luci-i18n-bandix-zh-cn luci-app-wol luci-app-timewol \
