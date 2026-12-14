@@ -292,17 +292,23 @@ jobs:
           retention-days: 7
 
       - name: Publish GitHub Release
+        id: release
         run: |
           cd "$GITHUB_WORKSPACE"
           VER=$(cat .build-version)
           TAG="${VER}-$(date +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
+          BUILT_AT="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S %Z')"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          echo "built_at=$BUILT_AT" >> "$GITHUB_OUTPUT"
           echo "===== 发布 Release: $TAG ====="
           {
             echo "## ImmortalWrt $TAG 自动编译固件"
             echo
             echo "- 版本: $VER | 架构: x86_64 (generic)"
-            echo "- 源码: immortalwrt/immortalwrt @ \`${GITHUB_SHA::7}\`"
-            echo "- 默认登录: http://192.168.1.1 (root 首次需 passwd)"
+            echo "- 编译时间: $BUILT_AT"
+            echo "- 构建提交: \`${GITHUB_SHA::7}\`"
+            echo "- 默认 LAN: http://192.168.111.1/24（DHCP 100-249；root 首次登录后请设置密码）"
             echo
             echo "### 镜像说明"
             echo "- **ext4-combined-efi.img.gz** — PVE/UEFI 用这个（推荐）"
@@ -310,10 +316,25 @@ jobs:
             echo "- squashfs-combined*.img.gz — 支持恢复出厂，扩容麻烦"
             echo "- rootfs / kernel.bin — 特殊用途"
             echo
-            echo "### 已装插件（来自 .manifest）"
+            echo "### 本次关键插件版本（来自 .manifest）"
+            echo '```'
+            for p in luci-app-openclash luci-app-adguardhome adguardhome smartdns smartdns-ui \
+                     luci-app-smartdns appfilter kmod-oaf luci-app-oaf luci-app-lucky \
+                     luci-app-rustdesk-server bandix luci-app-bandix luci-theme-argon; do
+              grep -h -m1 -E "^${p} - " artifacts/*.manifest 2>/dev/null || true
+            done
+            echo '```'
+            echo
+            echo "### 已装插件完整清单（来自 .manifest，前 100 条）"
             echo '```'
             cat artifacts/*.manifest 2>/dev/null | head -100 || echo '（本次 artifact 无 manifest）'
             echo '```'
+            echo
+            echo "### 刷机提示"
+            echo "- PVE 先快照，路由器先 \`sysupgrade -b\` 备份"
+            echo "- 全新安装用 \`sysupgrade -n\`，保留配置升级用 \`sysupgrade\`"
+            echo "- 刷后检查 \`/tmp/oaf-diag.log\`、\`nft list ruleset | grep fullcone\`"
+            echo "- OAF 需要 \`flow_offloading=0\`；DNS 推荐 dnsmasq(5353) → AdGuardHome(53) → SmartDNS(6053)"
           } > release_notes.md
           gh release create "$TAG" artifacts/* \
             --title "ImmortalWrt $TAG" \
@@ -321,3 +342,52 @@ jobs:
           echo "===== Release 已发布: https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG ====="
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update README build info
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VER: ${{ steps.release.outputs.ver }}
+          BUILT_AT: ${{ steps.release.outputs.built_at }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          tag = os.environ["TAG"]
+          ver = os.environ["VER"]
+          built = os.environ["BUILT_AT"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          sha = os.environ["GITHUB_SHA"][:7]
+          block = f"""<!-- BUILD-INFO:START -->
+          > **最近一次编译**：`{tag}`（{built}）
+          > - 源码版本：`{ver}` ｜ 构建提交：`{sha}`
+          > - 推荐产物：`ext4-combined-efi.img.gz`
+          > - Release：[查看发布页](https://github.com/{repo}/releases/tag/{tag})
+          <!-- BUILD-INFO:END -->"""
+          path = pathlib.Path("README.md")
+          text = path.read_text(encoding="utf-8")
+          new = re.sub(
+              r"<!-- BUILD-INFO:START -->.*?<!-- BUILD-INFO:END -->",
+              block,
+              text,
+              count=1,
+              flags=re.S,
+          )
+          if new == text:
+              raise SystemExit("README 中未找到 BUILD-INFO 标记，跳过更新")
+          path.write_text(new, encoding="utf-8")
+          print("README 构建信息已更新")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          if git diff --cached --quiet; then
+            echo "README 无变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "docs: 更新 README 最近编译信息 ($TAG)"
+          if ! git push origin "HEAD:${GITHUB_REF_NAME}"; then
+            echo "推送失败，尝试 rebase 后重试"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || git rebase --abort || true
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
