@@ -1,0 +1,69 @@
+name: Plugin Upstream Watch
+
+# 目的：定期检查固件内置第三方插件的上游版本，有变化就开 Issue 并 assign 给仓库所有者（触发邮件通知）。
+# 数据源：各插件上游仓库默认分支的 Makefile（不依赖 GitHub API，避免限流）。
+# 版本基线：.github/plugin-versions.json —— 检测到变化并通知后自动提交新基线，同一版本不重复提醒。
+# 只做“发现 + 通知”，不自动编译。
+
+on:
+  schedule:
+    # UTC 01:30 每周一 = 北京时间 09:30 周一。GitHub 定时任务可能延迟 10~30 分钟，属正常。
+    - cron: '30 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write   # 提交版本基线
+  issues: write     # 开 Issue / 追加评论
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 检查插件上游版本
+        id: check
+        run: python3 .github/scripts/plugin-watch.py
+
+      - name: 有新版本则开 Issue 并通知
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          TITLE=$(cat "$RUNNER_TEMP/plugin-issue-title.txt")
+          BODY_FILE="$RUNNER_TEMP/plugin-issue-body.md"
+          # 用标题里的 ASCII 关键字检索，避免中文分词影响匹配
+          EXIST=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+                    --search "plugin-update in:title" \
+                    --json number --jq '.[0].number // empty')
+          if [ -n "$EXIST" ]; then
+            {
+              echo "新一轮检查又发现上游更新（$(date -u '+%Y-%m-%d %H:%M UTC')）："
+              echo
+              cat "$BODY_FILE"
+            } > "$RUNNER_TEMP/plugin-issue-comment.md"
+            gh issue comment "$EXIST" --repo "$GITHUB_REPOSITORY" \
+              --body-file "$RUNNER_TEMP/plugin-issue-comment.md"
+            echo "已有未关闭的更新 Issue #$EXIST，已追加评论"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" --body-file "$BODY_FILE" \
+              --assignee "$OWNER"
+            echo "已创建 Issue 并 assign 给 $OWNER"
+          fi
+
+      - name: 提交版本基线
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          if git diff --quiet -- .github/plugin-versions.json; then
+            echo "基线无变化，跳过提交"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/plugin-versions.json
+          git commit -m "chore: 更新插件上游版本基线 $(date -u '+%Y-%m-%d')"
+          git pull --rebase origin main
+          git push origin main
