@@ -1,0 +1,7 @@
+# ImmortalWrt 上游更新检查 · 配置
+# 部署位置：/etc/upstream-check.conf   权限必须 600
+#
+# SERVERCHAN_KEY 从 https://sct.ftqq.com 的 SendKey 页面复制，
+# 必须是 SCT 开头那一串。不要提交到任何 git 仓库。
+
+SERVERCHAN_KEY=SCT把这里替换成你的SendKey
