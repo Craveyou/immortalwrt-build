@@ -11,6 +11,7 @@
 #   /etc/upstream-check.sh           正常检查（cron 调用）
 #   /etc/upstream-check.sh --test    只发一条测试消息，不检查版本
 #   /etc/upstream-check.sh --force   忽略去重，强制检查并推送
+#   /etc/upstream-check.sh --debug   只打印解析过程，不推送（排障用）
 #   /etc/upstream-check.sh --help
 #
 # cron（每天 09:17，避开整点高峰）：
@@ -32,7 +33,7 @@ log() {
 die() { log "ERROR: $*"; exit 1; }
 
 usage() {
-    sed -n '2,20p' "$0"
+    sed -n '2,19p' "$0"
 }
 
 # ---------- 参数 ----------
@@ -40,6 +41,7 @@ MODE=normal
 case "$1" in
     --test)  MODE=test ;;
     --force) MODE=force ;;
+    --debug) MODE=debug ;;
     --help|-h) usage; exit 0 ;;
     '') ;;
     *) die "未知参数: $1（用 --help 查看用法）" ;;
@@ -140,9 +142,27 @@ fetch_upstream() {
 JSON=$(fetch_upstream) || die "拉取 $API 失败（检查 DNS 或外网）"
 [ -n "$JSON" ] || die "上游返回为空"
 
-UP=$(printf '%s' "$JSON" | tr -d '[:space:]' \
-      | sed -n 's/.*"stable_version":"\([^"]*\)".*/\1/p')
-[ -n "$UP" ] || die "解析 stable_version 失败，返回内容: $(printf '%s' "$JSON" | head -c 120)"
+# 解析 stable_version。
+# 不用 tr 压缩空白：部分 busybox 的 tr 不认 [:space:] 字符类，
+# 会把它当成字面字符集把 s/p/a/c/e 删掉，反而破坏 "stable_version"。
+# awk -F'"' 按双引号切分，对 {"stable_version": "x"} 和压缩版 {"stable_version":"x"} 都成立。
+UP=$(printf '%s\n' "$JSON" | awk -F'"' '
+    /"stable_version"/ {
+        v = $4
+        gsub(/[ \t\r]/, "", v)
+        print v
+        exit
+    }')
+[ -n "$UP" ] || die "解析 stable_version 失败，原始返回前 200 字符: $(printf '%s' "$JSON" | head -c 200)"
+
+if [ "$MODE" = debug ]; then
+    log "===== DEBUG ====="
+    log "本地 DISTRIB_RELEASE = [$LOCAL]"
+    log "上游原始返回(前300字符) = $(printf '%s' "$JSON" | head -c 300)"
+    log "解析 stable_version   = [$UP]"
+    log "=====  END  ====="
+    exit 0
+fi
 
 # ---------- 判定 ----------
 if [ "$LOCAL" = "$UP" ]; then
