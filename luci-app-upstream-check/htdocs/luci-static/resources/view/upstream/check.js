@@ -46,12 +46,6 @@ return view.extend({
 					' ' + _('当前版本') + ' ' + val(data.current) + '　',
 					E('strong', {}, _('最新版本') + '：'),
 					' ' + val(data.latest)
-				]),
-				E('p', {}, [
-					E('strong', {}, 'Lucky：'),
-					' ' + _('GitHub') + ' ' + val(data.lucky_github) + '　',
-					E('strong', {}, _('官网') + '：'),
-					' ' + val(data.lucky_site)
 				])
 			])
 		]);

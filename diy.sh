@@ -113,7 +113,9 @@ done
 [ -x /etc/init.d/lucky ] && /etc/init.d/lucky disable 2>/dev/null
 
 # mwan3 / pbr：策略路由装上不开（改网关策略前先想清楚，错了会断网；需要时手动 enable）
-for svc in mwan3 pbr oaf; do
+# 注意：不要再把 oaf 写进这个列表。OAF 的 init 脚本叫 appfilter（不是 oaf），
+# 旧写法 /etc/init.d/oaf 不存在，一直是个空操作；而且 OAF 现在要默认可用。
+for svc in mwan3 pbr; do
     [ -x /etc/init.d/$svc ] && /etc/init.d/$svc disable 2>/dev/null
 done
 
@@ -127,11 +129,59 @@ chmod +x files/etc/uci-defaults/98-disable-conflicts
 # 插件会在 LuCI 中提供 8 种构建（标准/万吉/Beta/XiaoJV/小满/Docker...）一键切换。
 # 提示：LuCI 里选版本时，镜像源请选「官网」(r66666)，GitHub 源只有 <=3.5.0 的旧版。
 
-# 3d. 默认 LAN 网段
-# 不改，用固件默认值 192.168.1.1。
-# 如需改成别的网段（例如 192.168.111.14），把下面两行取消注释并按需修改：
-#   LAN_IP="192.168.111.14"; LAN_NETMASK="255.255.255.0"
-#   DHCP_FROM="192.168.111.100"; DHCP_TO="192.168.111.250"
-# 然后在文件末尾加入对应的 97-lan-ip 脚本（见 README 说明）。
+# 3d. 默认 LAN 网段 —— 必须是 192.168.111.1
+# 生产环境：LAN=192.168.111.0/24，网关 .1，PVE 管理 IP 是 192.168.111.2
+# 不写这个脚本，全新写盘刷入后会回到固件默认的 192.168.1.1 ——
+# 结果就是 PVE 管理网关消失、全家拿不到 DHCP，必须先手动给电脑配静态 IP 才能进 LuCI。
+cat > files/etc/uci-defaults/97-lan-ip <<'EOF'
+#!/bin/sh
+uci set network.lan.ipaddr='192.168.111.1'
+uci set network.lan.netmask='255.255.255.0'
+uci set dhcp.lan.start='100'
+uci set dhcp.lan.limit='150'
+uci set dhcp.lan.leasetime='12h'
+uci commit network
+uci commit dhcp
+logger -t lan-ip "LAN set to 192.168.111.1/24, DHCP 100-249"
+exit 0
+EOF
+chmod +x files/etc/uci-defaults/97-lan-ip
+
+# 3e. OAF 应用过滤：默认启用 + 首次启动自检
+# 服务真名是 appfilter（/usr/bin/oafd + /etc/init.d/appfilter + /etc/config/fwx），
+# 不是 oaf。旧脚本里 disable oaf 从来没生效过，属于写错了服务名。
+# 这个脚本排在 98-disable-conflicts 之后（按文件名顺序执行），确保不被再次关掉。
+cat > files/etc/uci-defaults/99-oaf-enable <<'EOF'
+#!/bin/sh
+if [ -x /etc/init.d/appfilter ]; then
+    /etc/init.d/appfilter enable 2>/dev/null
+    /etc/init.d/appfilter restart 2>/dev/null
+    sleep 2
+fi
+
+# 自检报告：OAF 打不开时，先看 /tmp/oaf-diag.log，不用一步步敲命令
+{
+    echo "===== OAF 自检 $(date '+%F %T') ====="
+    echo "--- 1. 已安装的包 ---"
+    (apk info 2>/dev/null || opkg list-installed 2>/dev/null) | grep -iE 'appfilter|oaf' || echo "(无)"
+    echo "--- 2. 内核模块文件 ---"
+    find /lib/modules -iname 'oaf*' 2>/dev/null || echo "(无)"
+    echo "--- 3. 模块加载状态 ---"
+    lsmod | grep -i oaf || echo "(oaf 模块未加载)"
+    echo "--- 4. 进程 ---"
+    ps w | grep -iE 'oafd|rule_manager' | grep -v grep || echo "(无进程)"
+    echo "--- 5. 服务开关 ---"
+    /etc/init.d/appfilter enabled 2>/dev/null && echo "appfilter: enabled" || echo "appfilter: disabled"
+    echo "--- 6. 配置文件 ---"
+    ls -l /etc/config/fwx /etc/config/appfilter /etc/fwxd/ 2>/dev/null
+    echo "--- 7. ubus 对象 ---"
+    ubus list 2>/dev/null | grep -iE 'oaf|fwx|appfilter' || echo "(无 ubus 对象)"
+    echo "--- 8. 启动日志 ---"
+    logread 2>/dev/null | grep -iE 'oaf|appfilter|oafd' | tail -20 || echo "(无日志)"
+} > /tmp/oaf-diag.log 2>&1
+logger -t oaf-enable "OAF(appfilter) enabled; diagnostics written to /tmp/oaf-diag.log"
+exit 0
+EOF
+chmod +x files/etc/uci-defaults/99-oaf-enable
 
 echo "===== DIY done ====="

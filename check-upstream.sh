@@ -37,15 +37,6 @@ else
 fi
 
 echo ""
-echo "===== Lucky 版本检查 ====="
-echo "官网（新版都在这里，含万吉版 3.8.1+）："
-echo "  https://release.66666.host/"
-LUCKY_GH=$(curl -sS --max-time 20 -H "User-Agent: curl" \
-  "https://api.github.com/repos/gdy666/lucky/releases/latest" 2>/dev/null \
-  | grep -o '"tag_name": *"[^"]*"' | head -1 | sed 's/.*"tag_name": *"//;s/"//')
-echo "  GitHub release 最新（仅旧版，<=3.5.0）: ${LUCKY_GH:-查询失败}"
-
-echo ""
 echo "===== 订阅上游更新 ====="
 echo "1. GitHub 仓库订阅（推荐）:"
 echo "   https://github.com/immortalwrt/immortalwrt/releases"
