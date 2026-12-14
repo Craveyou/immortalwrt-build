@@ -22,10 +22,12 @@ git clone --depth=1 https://github.com/vernesong/OpenClash package/openclash
 echo "--- OpenClash 注入确认 ---"
 ls package/openclash/luci-app-openclash/Makefile && grep -E '^PKG_NAME|^PKG_VERSION' package/openclash/luci-app-openclash/Makefile
 
-# --- 1d. 应用过滤 OpenAppFilter v7.0.2（destan19 原版，替换官方旧版壳）---
-# 官方 25.12.2 feed 里 luci-app-appfilter 只是 UI，后端 appfilter 包缺失（在线 apk 才有）。
-# destan19 master（2026-10 更新，内核 6.18 编译错误已修）自带三件套：
-#   appfilter(后端) + kmod-oaf(内核模块) + luci-app-oaf(界面，带中文 po/zh_Hans)
+# --- 1d. 应用过滤 OpenAppFilter v7（destan19 原版）---
+# 官方 25.12.2 feed 里带的是旧版 open-app-filter(2026.04.20)，同样提供 appfilter/kmod-oaf 包名，
+# 且 ubus 对象叫 appfilter、配置是 /etc/config/appfilter；
+# 这里克隆的 v7 后端 ubus 对象叫 fwx（/etc/config/fwx），必须与 luci-app-oaf 7.0 配套。
+# build.yml 会在 feeds install 之后删除 feed 的旧 open-app-filter，只保留本仓库克隆的三件套：
+#   appfilter(后端 /usr/bin/oafd) + kmod-oaf(内核模块) + luci-app-oaf(界面，带中文 po/zh_Hans)
 git clone --depth=1 https://github.com/destan19/OpenAppFilter package/openappfilter
 echo "--- OpenAppFilter 注入确认 ---"
 grep -E '^PKG_NAME|^PKG_VERSION' package/openappfilter/open-app-filter/Makefile

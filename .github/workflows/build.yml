@@ -164,6 +164,23 @@ jobs:
           echo "===== SmartDNS LuCI 确认 ====="
           grep -E '^PKG_NAME|^PKG_VERSION' package/luci-app-smartdns/Makefile
 
+          # OAF 应用过滤：feed 里的 open-app-filter 是旧版(2026.04.20)，与 package/openappfilter 克隆的
+          # v7 包同名（appfilter / kmod-oaf），上一轮编译旧 feed 包获胜，导致后端是旧版(ubus 对象 appfilter、
+          # /etc/config/appfilter)，而 luci-app-oaf 7.0 界面调用的是新版 ubus 对象 fwx，页面“加载失败”。
+          # 这里删掉 feed 的旧包，只留 destan19 v7 三件套（appfilter 7.0.x + kmod-oaf + luci-app-oaf）。
+          rm -rf feeds/packages/net/open-app-filter
+          rm -rf package/feeds/packages/open-app-filter
+          echo "===== OAF 确认 ====="
+          grep -E '^PKG_NAME|^PKG_VERSION|^PKG_RELEASE' package/openappfilter/open-app-filter/Makefile
+          grep -E '^PKG_NAME' package/openappfilter/oaf/Makefile
+          grep -q '\.name = "fwx"' package/openappfilter/open-app-filter/src/fwx_ubus.c \
+            && echo "OAF 后端 ubus 对象为 fwx，与 luci-app-oaf 7.0 匹配" \
+            || { echo "错误：OAF 后端 ubus 对象不是 fwx，界面仍会加载失败"; exit 1; }
+          test ! -e package/feeds/packages/open-app-filter \
+            && test ! -e feeds/packages/net/open-app-filter \
+            && echo "旧 feed open-app-filter 已移除" \
+            || { echo "错误：旧 feed open-app-filter 仍存在，会和 v7 包冲突"; exit 1; }
+
       - name: Verify built-in fullcone support
         run: |
           cd source
