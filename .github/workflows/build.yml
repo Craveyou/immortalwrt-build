@@ -101,7 +101,10 @@ jobs:
       - name: Fix rust / adguardhome / smartdns / golang packages
         run: |
           # 25.12.2 锁定 feeds（2026-09-06）里以下包落后上游稳定版，用 immortalwrt/packages master 目录覆盖：
-          # 1. rust 1.96.0 -> 1.96.1（ci-artifacts.rust-lang.org 预编译 LLVM 已 404）
+          # 1. rust 1.96.0 -> 1.96.1；但 immortalwrt/packages master 的 Makefile 仍写 llvm.download-ci-llvm=true，
+          #    ci-artifacts.rust-lang.org 的预编译 LLVM 已 404（实测 1.96.1 同样 404）。
+          #    按 openwrt/packages 上游修复：改为 false 让 rust 现场编 LLVM，并去掉 --ci false。
+          #    注意：只有选了 smartdns-ui 这类 Rust 包才会触发 rust host 编译。
           # 2. adguardhome 0.107.78 -> 1.0.2（当前 master；上游最新稳定 v1.0.2；需要 go 1.27）
           # 3. smartdns 48.4 -> 48.5（上游最新稳定 Release48.5，2026-11-20）；master 的 Makefile 同时定义官方仪表盘包 smartdns-ui
           # 4. golang 1.26 -> 1.27（adguardhome 1.0.x 的 go.mod 要求 go 1.27.4）
@@ -110,6 +113,8 @@ jobs:
           git clone --depth=1 https://github.com/immortalwrt/packages.git /tmp/pkgfeed-fix
           rm -rf feeds/packages/lang/rust
           cp -a /tmp/pkgfeed-fix/lang/rust feeds/packages/lang/
+          sed -i 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' feeds/packages/lang/rust/Makefile
+          sed -i '/--ci false/d' feeds/packages/lang/rust/Makefile
           rm -rf feeds/packages/net/adguardhome feeds/packages/lang/golang feeds/packages/net/smartdns
           cp -a /tmp/pkgfeed-fix/net/adguardhome feeds/packages/net/
           cp -a /tmp/pkgfeed-fix/net/smartdns feeds/packages/net/
@@ -117,6 +122,14 @@ jobs:
           rm -rf /tmp/pkgfeed-fix
           echo "===== 覆盖确认 ====="
           grep -E '^PKG_VERSION' feeds/packages/lang/rust/Makefile
+          grep -n 'download-ci-llvm' feeds/packages/lang/rust/Makefile
+          if grep -q -- '--set=llvm.download-ci-llvm=false' feeds/packages/lang/rust/Makefile \
+             && ! grep -q -- '--ci false' feeds/packages/lang/rust/Makefile; then
+            echo "rust 已改为本地编译 LLVM（download-ci-llvm=false）"
+          else
+            echo "错误：rust Makefile 的 download-ci-llvm 补丁未生效"
+            exit 1
+          fi
           grep -E '^PKG_VERSION' feeds/packages/net/adguardhome/Makefile
           grep -E '^PKG_VERSION' feeds/packages/net/smartdns/Makefile
           grep -qE 'Package/smartdns-ui|BuildPackage,smartdns-ui' feeds/packages/net/smartdns/Makefile \
