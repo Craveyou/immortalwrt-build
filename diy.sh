@@ -16,7 +16,13 @@ echo "--- Lucky 插件已注入（核心运行时下载，可在 LuCI 切换万�
 # 注意：whzhni1 仓库结构是根目录下套一层 luci-app-lucky/ 子目录
 ls package/luci-app-lucky/luci-app-lucky/Makefile && grep -E '^PKG_NAME|^PKG_VERSION' package/luci-app-lucky/luci-app-lucky/Makefile
 
-# --- 1b. 应用过滤 OpenAppFilter v7.0.2（destan19 原版，替换官方旧版壳）---
+# --- 1c. OpenClash（Vernesong，Mihomo 内核，替代 HomeProxy）---
+# 不在 ImmortalWrt 官方 feeds 中，源码注入；内核不随固件打包，首次启动在 LuCI 下载
+git clone --depth=1 https://github.com/vernesong/OpenClash package/openclash
+echo "--- OpenClash 注入确认 ---"
+ls package/openclash/luci-app-openclash/Makefile && grep -E '^PKG_NAME|^PKG_VERSION' package/openclash/luci-app-openclash/Makefile
+
+# --- 1d. 应用过滤 OpenAppFilter v7.0.2（destan19 原版，替换官方旧版壳）---
 # 官方 25.12.2 feed 里 luci-app-appfilter 只是 UI，后端 appfilter 包缺失（在线 apk 才有）。
 # destan19 master（2026-10 更新，内核 6.18 编译错误已修）自带三件套：
 #   appfilter(后端) + kmod-oaf(内核模块) + luci-app-oaf(界面，带中文 po/zh_Hans)
@@ -76,8 +82,8 @@ for svc in Adguardhome adguardhome smartdns; do
     [ -x /etc/init.d/$svc ] && /etc/init.d/$svc disable 2>/dev/null
 done
 
-# HomeProxy：代理类装上不开（要与 DNS 配置协调，需要时手动启用）
-[ -x /etc/init.d/homeproxy ] && /etc/init.d/homeproxy disable 2>/dev/null
+# OpenClash：代理类装上不开（首次需要下载内核并在 LuCI 配置订阅，做完再手动启动）
+[ -x /etc/init.d/openclash ] && /etc/init.d/openclash disable 2>/dev/null
 
 # UPnP：fullcone 已覆盖入站需求，默认不开（需要游戏主机自动开端口再启用）
 [ -x /etc/init.d/miniupnpd ] && /etc/init.d/miniupnpd disable 2>/dev/null

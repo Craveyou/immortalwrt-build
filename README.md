@@ -17,7 +17,7 @@
 |---|---|---|---|
 | AdGuard Home | ✅ | 关 | LuCI 启用；占 53 端口 |
 | SmartDNS | ✅ | 关 | 与 AdGuard 二选一；或改 6053 做其上游 |
-| HomeProxy | ✅ | 关 | 代理类，需要时手动启用；配好 DNS 再开 |
+| OpenClash（第三方注入） | ✅ | 关（内核未装） | 首次使用在 LuCI「版本更新」下载 Mihomo 内核并配置订阅，再启动 |
 | UPnP | ✅ | 关 | fullcone 已覆盖入站，需要时再开 |
 | Docker（dockerman） | ✅ | 关 | 引擎 `dockerd` 默认禁用，跑容器前 `/etc/init.d/dockerd enable` |
 | Lucky | ✅（第三方注入） | 关（核心未装） | 核心需在 LuCI 手动选版本安装，见下方说明 |
@@ -100,7 +100,7 @@ uci show firewall | grep fullcone
 
 - [x] 设备 x86_64（你的选择）→ `.config` 目标机型已匹配，无需改
 - [x] fullcone 补丁 + 首次启动开启脚本 → 已加
-- [ ] 插件列表符合需求？代理类只留了 HomeProxy，要换 OpenClash/PassWall 见下
+- [ ] 插件列表符合需求？代理类已换 OpenClash（diy.sh 注入源码 + build.yml 追加选择）
 - [ ] 已备份当前路由器配置：`sysupgrade -b /tmp/backup.tar.gz` 并下载到本地
 - [ ] 确认机型有救砖路径（x86 一般是 TFTP/重装，风险低）
 
@@ -108,15 +108,7 @@ uci show firewall | grep fullcone
 
 ### 换代理插件
 
-编辑 `.config`，把 HomeProxy 那行换成其一（**只留一个**）：
-
-```
-CONFIG_PACKAGE_luci-app-openclash=y
-CONFIG_PACKAGE_luci-app-passwall=y
-CONFIG_PACKAGE_luci-app-daed=y      # dae 需 BTF/XDP，且要关 flow offloading
-```
-
-同时删掉 `.config` 里的 `CONFIG_PACKAGE_luci-app-homeproxy=y`，代理类只留一个。
+当前默认已从 HomeProxy 换成 **OpenClash**（不在官方 feeds，由 `diy.sh` clone 到 `package/openclash`，`build.yml` 在 `make defconfig` 前追加 `CONFIG_PACKAGE_luci-app-openclash=y`）。若以后要换别的代理插件（只留一个），再改 `.config` 并同步调整 `diy.sh` / `build.yml` 校验列表。
 
 ### 换机型（非 x86_64）
 
