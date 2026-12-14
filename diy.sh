@@ -161,4 +161,33 @@ exit 0
 EOF
 chmod +x files/etc/uci-defaults/99-oaf-enable
 
+# --- 3f. 上游更新检查脚本（固件自带，省掉每次刷机后的手工部署）---
+# 只打脚本 + cron + 保留清单；SendKey 绝不打进仓库（本仓库是公开的）。
+# 刷完后手填一次即可：
+#   echo 'SERVERCHAN_KEY=SCTxxxxx' > /etc/upstream-check.conf && chmod 600 /etc/upstream-check.conf
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cp "$SCRIPT_DIR/openwrt/upstream-check.sh" files/etc/upstream-check.sh
+chmod +x files/etc/upstream-check.sh
+
+cat > files/etc/uci-defaults/99-upstream-check <<'EOF'
+#!/bin/sh
+# 脚本本体已在固件里（/etc/upstream-check.sh）；这里只挂 cron 与保留清单。
+# SendKey 由用户刷完手填到 /etc/upstream-check.conf（不进公开仓库）。
+
+chmod +x /etc/upstream-check.sh 2>/dev/null
+
+# 每天 09:17（路由器本地时间）检查上游 stable_version
+grep -q 'upstream-check.sh' /etc/crontabs/root 2>/dev/null || \
+    echo '17 9 * * * /etc/upstream-check.sh' >> /etc/crontabs/root
+/etc/init.d/cron enable 2>/dev/null
+/etc/init.d/cron restart 2>/dev/null
+
+# 保留配置升级时带过 SendKey 与去重状态；脚本本体随固件走，不必列入
+grep -q 'upstream-check.conf' /etc/sysupgrade.conf 2>/dev/null || \
+    printf '/etc/upstream-check.conf\n/etc/upstream-check.state\n' >> /etc/sysupgrade.conf
+
+exit 0
+EOF
+chmod +x files/etc/uci-defaults/99-upstream-check
+
 echo "===== DIY done ====="
