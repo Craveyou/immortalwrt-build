@@ -27,7 +27,10 @@
 - **NAT1**：`fullcone=1`、`fullcone6=0`、`flow_offloading=0`、`flow_offloading_hw=0`（OAF / Bandix 需要走慢路径）
 - **根分区**：2048 MB（`ROOTFS_PARTSIZE=2048`）
 - **服务默认状态**：OAF（`appfilter`）启用；AdGuardHome、SmartDNS、OpenClash、Lucky、miniupnpd、mwan3、pbr 默认禁用，按需在 LuCI 启用
-- 首次启动自检日志：`/tmp/oaf-diag.log`
+  - 启用 AdGuardHome 时务必选大写 `AdGuardHome`（kenzok78 界面实际使用的 init）；不要启用小写 `adguardhome`（官方核心包自带的 init，只用它的 `/usr/bin/AdGuardHome` 二进制）
+  - `sysupgrade -b` 不包含 `/etc/rc.d`，全新安装 + 恢复配置后需重新建链接：`for s in AdGuardHome smartdns lucky; do /etc/init.d/$s enable; done`
+- **SmartDNS 仪表盘**：`ui=1`、`ui_port=6080`、`ui_data_dir=/etc/smartdns-ui`（持久化目录，重启不丢密码/配置）
+- 首次启动自检日志：`/tmp/oaf-diag.log`（后台等 appfilter 启动后生成）
 
 ## 固件内已装插件
 
@@ -35,7 +38,7 @@
 |---|---|---|
 | OpenClash | vernesong（`diy.sh` clone） | 仅界面，Mihomo 内核在 LuCI「版本更新」下载 |
 | AdGuard Home | kenzok78 界面 + immortalwrt/packages 核心 | 配置 `/etc/AdGuardHome.yaml`、目录 `/etc/AdGuardHome` |
-| SmartDNS 48.5 + LuCI | 核心覆盖自 packages master，界面来自 pymumu | 另含官方独立仪表盘 `smartdns-ui`（端口 6080，默认 `admin/password`） |
+| SmartDNS 48.5 + LuCI | 核心覆盖自 packages master，界面来自 pymumu | 另含官方独立仪表盘 `smartdns-ui`（端口 6080，默认 `admin/password`，数据库 `/etc/smartdns-ui`） |
 | OpenAppFilter v7.0.3 | destan19（`appfilter` + `kmod-oaf` + `luci-app-oaf`） | 后端 ubus 对象 `fwx`，配置 `/etc/config/fwx`；已移除旧 feed 包避免版本混装 |
 | Lucky 管理插件 | whzhni1（`diy.sh` clone） | 仅界面，核心在 LuCI 手动选版下载 |
 | RustDesk Server | immortalwrt/packages（hbbs + hbbr） | 密钥在 `/etc/rustdesk-server/` |
@@ -59,7 +62,10 @@
 
 ### `sysupgrade -b` 需保留的路径
 
-`/etc/AdGuardHome.yaml`、`/etc/AdGuardHome/`、`/etc/smartdns-ui/`、`/etc/rustdesk-server/`、`/etc/upstream-check.conf`、`/etc/upstream-check.state` 已加入 `sysupgrade.conf`。
+固件首次启动的 `99-upstream-check` 会自动把以下路径写入 `sysupgrade.conf`：
+`/etc/upstream-check.conf`、`/etc/upstream-check.state`、`/etc/AdGuardHome.yaml`、`/etc/AdGuardHome/`、`/etc/smartdns-ui/`、`/etc/rustdesk-server/`、`/etc/oaf/`。
+
+> 注意：`sysupgrade -b` 不保存 `/etc/rc.d` 启停链接。全新安装（`sysupgrade -n`）后再恢复备份，需要手动执行一次上面的 `enable` 循环。
 
 ## 使用注意
 

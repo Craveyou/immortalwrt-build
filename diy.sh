@@ -78,6 +78,8 @@ mkdir -p files/etc/uci-defaults
 # 3a. 开启 fullcone（NAT1）
 # 注意：ImmortalWrt 官方 firewall4 补丁只有全局开关 defaults.fullcone（IPv4）/ fullcone6（IPv6）
 # 没有 zone 级开关，也没有 fullcone_proto——那是 sonic-fullcone 特有的，别写错
+# 这里只 commit 配置，不要在这里 restart firewall：S10boot 时 network 还没启动（S20），
+# 而 firewall 服务在 S19 本来就会读取已提交的配置启动。
 cat > files/etc/uci-defaults/99-fullcone <<'EOF'
 #!/bin/sh
 uci set firewall.@defaults[0].fullcone='1'
@@ -86,7 +88,6 @@ uci set firewall.@defaults[0].fullcone6='0'
 uci set firewall.@defaults[0].flow_offloading='0'
 uci set firewall.@defaults[0].flow_offloading_hw='0'
 uci commit firewall
-/etc/init.d/firewall restart
 logger -t fullcone "Full Cone NAT (NAT1) enabled via built-in fullcone (defaults.fullcone=1)"
 EOF
 chmod +x files/etc/uci-defaults/99-fullcone
@@ -97,7 +98,11 @@ cat > files/etc/uci-defaults/98-disable-conflicts <<'EOF'
 # DNS 二选一：默认都不开，DNS 走系统 dnsmasq
 # 要用时二选一启用（别同时开两个）：
 #   AdGuard Home 占 53，SmartDNS 改 6053 做其上游
-# 注意：插件自带的 init 脚本名是 /etc/init.d/AdGuardHome（G/H 大写），旧写法 Adguardhome 匹配不到。
+# 注意：固件里有两个只差大小写的 init 脚本，别混淆：
+#   - 小写 /etc/init.d/adguardhome：官方核心包自带的 init（只用它的 /usr/bin/AdGuardHome 二进制），
+#     读 /etc/config/adguardhome，默认 enabled=0，必须禁用；
+#   - 大写 /etc/init.d/AdGuardHome：kenzok78 界面实际使用的 init（读 /etc/config/AdGuardHome +
+#     /etc/AdGuardHome.yaml），这里也默认禁用；启用时只启它，不要启小写那个。
 for svc in AdGuardHome Adguardhome adguardhome smartdns; do
     [ -x /etc/init.d/$svc ] && /etc/init.d/$svc disable 2>/dev/null
 done
@@ -129,14 +134,18 @@ chmod +x files/etc/uci-defaults/98-disable-conflicts
 # 3b1. SmartDNS 官方仪表盘（smartdns-ui，端口 6080）默认配置
 # 包本体已在 .config 选入（CONFIG_PACKAGE_smartdns-ui=y）；
 # smartdns init 脚本只在 UCI 的 ui=1 时才会生成 plugin smartdns_ui.so 与 smartdns-ui.ip 配置。
+# ui_data_dir 必须显式指向持久目录 /etc/smartdns-ui：init 默认值是 /var/lib/smartdns（tmpfs），
+# 重启/升级后数据库（含登录密码）会丢，sysupgrade.conf 保留 /etc/smartdns-ui/ 也失去意义。
 # 服务本身仍由 98-disable-conflicts 默认禁用，需用 SmartDNS 时手动启用后 6080 才可访问。
 cat > files/etc/uci-defaults/96-smartdns-ui <<'EOF'
 #!/bin/sh
 if uci -q get smartdns.@smartdns[0].enabled >/dev/null 2>&1; then
     uci set smartdns.@smartdns[0].ui='1'
     uci set smartdns.@smartdns[0].ui_port='6080'
+    uci set smartdns.@smartdns[0].ui_data_dir='/etc/smartdns-ui'
     uci commit smartdns
 fi
+mkdir -p /etc/smartdns-ui
 exit 0
 EOF
 chmod +x files/etc/uci-defaults/96-smartdns-ui
@@ -169,35 +178,46 @@ chmod +x files/etc/uci-defaults/97-lan-ip
 # 服务真名是 appfilter（/usr/bin/oafd + /etc/init.d/appfilter + /etc/config/fwx），
 # 不是 oaf。旧脚本里 disable oaf 从来没生效过，属于写错了服务名。
 # 这个脚本排在 98-disable-conflicts 之后（按文件名顺序执行），确保不被再次关掉。
+# 时序注意：uci-defaults 在 S10boot 执行，此时 network（S20）尚未启动，br-lan 还不存在；
+# appfilter 自己的 init 优先级是 S96，肯定会在网络之后由 rcS 拉起。所以这里只 enable，
+# 不要在这里 restart/oafd——旧版在 S10 就 restart 只能靠 procd respawn 兜底。
+# 自检报告改为后台延迟生成：等 oafd 真的起来（最多约 60 秒）后再写 /tmp/oaf-diag.log。
 cat > files/etc/uci-defaults/99-oaf-enable <<'EOF'
 #!/bin/sh
 if [ -x /etc/init.d/appfilter ]; then
     /etc/init.d/appfilter enable 2>/dev/null
-    /etc/init.d/appfilter restart 2>/dev/null
-    sleep 2
 fi
 
-# 自检报告：OAF 打不开时，先看 /tmp/oaf-diag.log，不用一步步敲命令
-{
-    echo "===== OAF 自检 $(date '+%F %T') ====="
-    echo "--- 1. 已安装的包 ---"
-    (apk info 2>/dev/null || opkg list-installed 2>/dev/null) | grep -iE 'appfilter|oaf' || echo "(无)"
-    echo "--- 2. 内核模块文件 ---"
-    find /lib/modules -iname 'oaf*' 2>/dev/null || echo "(无)"
-    echo "--- 3. 模块加载状态 ---"
-    lsmod | grep -i oaf || echo "(oaf 模块未加载)"
-    echo "--- 4. 进程 ---"
-    ps w | grep -iE 'oafd|rule_manager' | grep -v grep || echo "(无进程)"
-    echo "--- 5. 服务开关 ---"
-    /etc/init.d/appfilter enabled 2>/dev/null && echo "appfilter: enabled" || echo "appfilter: disabled"
-    echo "--- 6. 配置文件 ---"
-    ls -l /etc/config/fwx /etc/config/appfilter /etc/fwxd/ 2>/dev/null
-    echo "--- 7. ubus 对象 ---"
-    ubus list 2>/dev/null | grep -iE 'oaf|fwx|appfilter' || echo "(无 ubus 对象)"
-    echo "--- 8. 启动日志 ---"
-    logread 2>/dev/null | grep -iE 'oaf|appfilter|oafd' | tail -20 || echo "(无日志)"
-} > /tmp/oaf-diag.log 2>&1
-logger -t oaf-enable "OAF(appfilter) enabled; diagnostics written to /tmp/oaf-diag.log"
+# 后台等待 appfilter(S96) 启动后再写自检报告，避免 S10 阶段误报“无进程”
+(
+    i=0
+    while [ "$i" -lt 30 ]; do
+        ps w 2>/dev/null | grep -q '[o]afd' && break
+        sleep 2
+        i=$((i + 1))
+    done
+    {
+        echo "===== OAF 自检 $(date '+%F %T') ====="
+        echo "--- 1. 已安装的包 ---"
+        (apk info 2>/dev/null || opkg list-installed 2>/dev/null) | grep -iE 'appfilter|oaf' || echo "(无)"
+        echo "--- 2. 内核模块文件 ---"
+        find /lib/modules -iname 'oaf*' 2>/dev/null || echo "(无)"
+        echo "--- 3. 模块加载状态 ---"
+        lsmod | grep -i oaf || echo "(oaf 模块未加载)"
+        echo "--- 4. 进程 ---"
+        ps w | grep -iE 'oafd|rule_manager' | grep -v grep || echo "(无进程)"
+        echo "--- 5. 服务开关 ---"
+        /etc/init.d/appfilter enabled 2>/dev/null && echo "appfilter: enabled" || echo "appfilter: disabled"
+        echo "--- 6. 配置文件 ---"
+        ls -l /etc/config/fwx /etc/config/appfilter /etc/fwxd/ 2>/dev/null
+        echo "--- 7. ubus 对象 ---"
+        ubus list 2>/dev/null | grep -iE 'oaf|fwx|appfilter' || echo "(无 ubus 对象)"
+        echo "--- 8. 启动日志 ---"
+        logread 2>/dev/null | grep -iE 'oaf|appfilter|oafd' | tail -20 || echo "(无日志)"
+    } > /tmp/oaf-diag.log 2>&1
+) </dev/null >/dev/null 2>&1 &
+
+logger -t oaf-enable "OAF(appfilter) enabled; diagnostics will be written to /tmp/oaf-diag.log after boot"
 exit 0
 EOF
 chmod +x files/etc/uci-defaults/99-oaf-enable
@@ -223,9 +243,13 @@ grep -q 'upstream-check.sh' /etc/crontabs/root 2>/dev/null || \
 /etc/init.d/cron enable 2>/dev/null
 /etc/init.d/cron restart 2>/dev/null
 
-# 保留配置升级时带过 SendKey 与去重状态；脚本本体随固件走，不必列入
-grep -q 'upstream-check.conf' /etc/sysupgrade.conf 2>/dev/null || \
-    printf '/etc/upstream-check.conf\n/etc/upstream-check.state\n' >> /etc/sysupgrade.conf
+# 保留配置升级清单（幂等追加）：脚本本体随固件走不必列入，
+# 其余是运行时数据/凭据/配置，固件首启自动写入 sysupgrade.conf，不依赖刷后手工补
+for p in /etc/upstream-check.conf /etc/upstream-check.state \
+         /etc/AdGuardHome.yaml /etc/AdGuardHome/ /etc/smartdns-ui/ \
+         /etc/rustdesk-server/ /etc/oaf/; do
+    grep -qxF "$p" /etc/sysupgrade.conf 2>/dev/null || echo "$p" >> /etc/sysupgrade.conf
+done
 
 exit 0
 EOF
