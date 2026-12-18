@@ -26,9 +26,10 @@
 - **LAN**：`192.168.111.1/24`，DHCP 池 `192.168.111.100–249`；WAN 默认 DHCP，刷后按需改为 PPPoE
 - **NAT1**：`fullcone=1`、`fullcone6=0`、`flow_offloading=0`、`flow_offloading_hw=0`（OAF / Bandix 需要走慢路径）
 - **根分区**：2048 MB（`ROOTFS_PARTSIZE=2048`）
-- **服务默认状态**：OAF（`appfilter`）启用；AdGuardHome、SmartDNS、OpenClash、Lucky、miniupnpd、mwan3、pbr 默认禁用，按需在 LuCI 启用
-  - 启用 AdGuardHome 时务必选大写 `AdGuardHome`（kenzok78 界面实际使用的 init）；不要启用小写 `adguardhome`（官方核心包自带的 init，只用它的 `/usr/bin/AdGuardHome` 二进制）
-  - `sysupgrade -b` 不包含 `/etc/rc.d`，全新安装 + 恢复配置后需重新建链接：`for s in AdGuardHome smartdns lucky; do /etc/init.d/$s enable; done`
+- **服务默认状态**：全新安装时仅 OAF（`appfilter`）启用；AdGuardHome、SmartDNS、OpenClash、Lucky、miniupnpd 默认禁用，按需在 LuCI 启用
+  - **保留配置升级时按保存的配置校准**：配置里已启用的服务（如 AdGuardHome / SmartDNS / Lucky）会自动保留/补建开机链接并启动；未启用或还没装核心的（如 Lucky 缺 `/usr/bin/lucky`）保持禁用
+  - 启用 AdGuardHome 时务必选大写 `AdGuardHome`（kenzok78 界面实际使用的 init）；小写 `adguardhome` 是官方核心包自带的 init（只用它的 `/usr/bin/AdGuardHome` 二进制），脚本会永远禁用它
+  - `sysupgrade -b` 不包含 `/etc/rc.d`，但升级备份会自动附带 `/etc/uci-defaults/10_disable_services`（记录升级前已禁用的服务），新固件启动时再由 `98-disable-conflicts` 按配置校准，无需手工 `enable`
 - **SmartDNS 仪表盘**：`ui=1`、`ui_port=6080`、`ui_data_dir=/etc/smartdns-ui`（持久化目录，重启不丢密码/配置）
 - 首次启动自检日志：`/tmp/oaf-diag.log`（后台等 appfilter 启动后生成）
 
@@ -63,9 +64,11 @@
 ### `sysupgrade -b` 需保留的路径
 
 固件首次启动的 `99-upstream-check` 会自动把以下路径写入 `sysupgrade.conf`：
-`/etc/upstream-check.conf`、`/etc/upstream-check.state`、`/etc/AdGuardHome.yaml`、`/etc/AdGuardHome/`、`/etc/smartdns-ui/`、`/etc/rustdesk-server/`、`/etc/oaf/`。
+`/etc/upstream-check.conf`、`/etc/upstream-check.state`、`/etc/AdGuardHome.yaml`、`/etc/AdGuardHome/`、`/etc/smartdns-ui/`、`/etc/rustdesk-server/`、`/etc/oaf/`、`/usr/bin/lucky`。
 
-> 注意：`sysupgrade -b` 不保存 `/etc/rc.d` 启停链接。全新安装（`sysupgrade -n`）后再恢复备份，需要手动执行一次上面的 `enable` 循环。
+> 注意：`/usr/bin/lucky` 是运行时下载的 Lucky 核心，必须列入保留清单，否则保留配置升级后配置还在但二进制丢失、服务起不来。旧备份若不含这条，先在路由器执行 `echo /usr/bin/lucky >> /etc/sysupgrade.conf` 后重新 `sysupgrade -b`。
+>
+> 全新安装（`sysupgrade -n`）不走上述自动校准，且备份不含 `/etc/rc.d`；恢复备份后仍需手动执行一次 `for s in AdGuardHome smartdns lucky; do /etc/init.d/$s enable; done`。
 
 ## 使用注意
 

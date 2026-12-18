@@ -92,42 +92,91 @@ logger -t fullcone "Full Cone NAT (NAT1) enabled via built-in fullcone (defaults
 EOF
 chmod +x files/etc/uci-defaults/99-fullcone
 
-# 3b. 默认禁用冲突服务（装上不开，需要时手动在 LuCI 启用）
-cat > files/etc/uci-defaults/98-disable-conflicts <<'EOF'
-#!/bin/sh
-# DNS 二选一：默认都不开，DNS 走系统 dnsmasq
-# 要用时二选一启用（别同时开两个）：
-#   AdGuard Home 占 53，SmartDNS 改 6053 做其上游
+# 3b. 服务启停校准：全新安装默认只开 OAF；保留配置升级按你保存的 UCI 配置还原
+# 背景：sysupgrade“保留配置”时，备份里会自动生成 /etc/uci-defaults/10_disable_services
+#       （只包含升级前就已禁用的服务），而新固件 rootfs 里的所有 init 脚本默认带 S 链接。
+#       所以升级后哪些服务该开，要以恢复回来的 /etc/config 为准，不能无条件 disable：
+#       - 全新安装：AdGuardHome/smartdns/lucky/openclash/miniupnpd 的配置默认未启用（或不存在），
+#         会走 disable 分支，保持“装而不开”；
+#       - 保留配置升级：配置里 enabled=1 的服务补建/保留开机链接，enabled=0 的继续禁用。
 # 注意：固件里有两个只差大小写的 init 脚本，别混淆：
 #   - 小写 /etc/init.d/adguardhome：官方核心包自带的 init（只用它的 /usr/bin/AdGuardHome 二进制），
-#     读 /etc/config/adguardhome，默认 enabled=0，必须禁用；
+#     读 /etc/config/adguardhome，默认 enabled=0，必须永远禁用；
 #   - 大写 /etc/init.d/AdGuardHome：kenzok78 界面实际使用的 init（读 /etc/config/AdGuardHome +
-#     /etc/AdGuardHome.yaml），这里也默认禁用；启用时只启它，不要启小写那个。
-for svc in AdGuardHome Adguardhome adguardhome smartdns; do
+#     /etc/AdGuardHome.yaml），只有它按配置决定启停。
+cat > files/etc/uci-defaults/98-disable-conflicts <<'EOF'
+#!/bin/sh
+# 确保服务启用；若原镜像里没有 S 链接（rcS 的启动列表可能已展开），
+# 后台延迟补一次 start，避免升级后要等第二次重启才起来。
+ensure_enabled() {
+    _svc="$1"
+    _had=0
+    ls /etc/rc.d/S??"$_svc" >/dev/null 2>&1 && _had=1
+    /etc/init.d/$_svc enable 2>/dev/null
+    if [ "$_had" = 0 ]; then
+        ( sleep 5; /etc/init.d/$_svc start ) </dev/null >/dev/null 2>&1 &
+    fi
+}
+
+uci_one() { uci -q get "$1" 2>/dev/null; }
+
+# 官方核心包的小写/变体 init：永远禁用
+for svc in adguardhome Adguardhome; do
     [ -x /etc/init.d/$svc ] && /etc/init.d/$svc disable 2>/dev/null
 done
 
-# OpenClash：代理类装上不开（首次需要下载内核并在 LuCI 配置订阅，做完再手动启动）
-[ -x /etc/init.d/openclash ] && /etc/init.d/openclash disable 2>/dev/null
+# AdGuardHome（kenzok78 实际服务）：配置启用且 YAML 存在才开
+if [ -x /etc/init.d/AdGuardHome ]; then
+    if [ "$(uci_one AdGuardHome.AdGuardHome.enabled)" = "1" ] && [ -f /etc/AdGuardHome.yaml ]; then
+        ensure_enabled AdGuardHome
+    else
+        /etc/init.d/AdGuardHome disable 2>/dev/null
+    fi
+fi
 
-# UPnP：fullcone 已覆盖入站需求，默认不开（需要游戏主机自动开端口再启用）
-[ -x /etc/init.d/miniupnpd ] && /etc/init.d/miniupnpd disable 2>/dev/null
+# SmartDNS：配置 enabled=1 才开（默认 0）
+if [ -x /etc/init.d/smartdns ]; then
+    if [ "$(uci_one 'smartdns.@smartdns[0].enabled')" = "1" ]; then
+        ensure_enabled smartdns
+    else
+        /etc/init.d/smartdns disable 2>/dev/null
+    fi
+fi
 
-# Docker：暂时不跑容器，默认不开引擎（100MB+ 内存大户，需要时 /etc/init.d/dockerd enable）
-[ -x /etc/init.d/dockerd ] && /etc/init.d/dockerd disable 2>/dev/null
+# Lucky：配置启用且核心 /usr/bin/lucky 存在才开（全新安装核心尚未下载，保持禁用）
+if [ -x /etc/init.d/lucky ]; then
+    if [ "$(uci_one lucky.lucky.enabled)" = "1" ] && [ -x /usr/bin/lucky ]; then
+        ensure_enabled lucky
+    else
+        /etc/init.d/lucky disable 2>/dev/null
+    fi
+fi
 
-# Lucky：核心尚未下载（由你在 LuCI 手动选版本安装），先禁用服务避免启动报错
-# 装好核心后再 /etc/init.d/lucky enable
-[ -x /etc/init.d/lucky ] && /etc/init.d/lucky disable 2>/dev/null
+# OpenClash：代理类默认关闭，配置 enable=1 才开
+if [ -x /etc/init.d/openclash ]; then
+    if [ "$(uci_one openclash.config.enable)" = "1" ]; then
+        ensure_enabled openclash
+    else
+        /etc/init.d/openclash disable 2>/dev/null
+    fi
+fi
 
-# mwan3 / pbr：策略路由装上不开（改网关策略前先想清楚，错了会断网；需要时手动 enable）
-# 注意：不要再把 oaf 写进这个列表。OAF 的 init 脚本叫 appfilter（不是 oaf），
-# 旧写法 /etc/init.d/oaf 不存在，一直是个空操作；而且 OAF 现在要默认可用。
-for svc in mwan3 pbr; do
+# UPnP：fullcone 已覆盖入站需求，配置 enabled=1 才开
+if [ -x /etc/init.d/miniupnpd ]; then
+    if [ "$(uci_one upnpd.config.enabled)" = "1" ]; then
+        ensure_enabled miniupnpd
+    else
+        /etc/init.d/miniupnpd disable 2>/dev/null
+    fi
+fi
+
+# Docker / mwan3 / pbr：不使用，保持关闭
+# 注意：不要把 oaf 写进列表，OAF 的 init 叫 appfilter，由 99-oaf-enable 负责启用。
+for svc in dockerd mwan3 pbr; do
     [ -x /etc/init.d/$svc ] && /etc/init.d/$svc disable 2>/dev/null
 done
 
-logger -t disable-conflicts "Conflicting services disabled by default; enable manually in LuCI"
+logger -t disable-conflicts "Service boot links reconciled from saved config"
 EOF
 chmod +x files/etc/uci-defaults/98-disable-conflicts
 
@@ -184,12 +233,26 @@ chmod +x files/etc/uci-defaults/97-lan-ip
 # 自检报告改为后台延迟生成：等 oafd 真的起来（最多约 60 秒）后再写 /tmp/oaf-diag.log。
 cat > files/etc/uci-defaults/99-oaf-enable <<'EOF'
 #!/bin/sh
+oaf_had_link=0
 if [ -x /etc/init.d/appfilter ]; then
+    ls /etc/rc.d/S??appfilter >/dev/null 2>&1 && oaf_had_link=1
     /etc/init.d/appfilter enable 2>/dev/null
 fi
 
-# 后台等待 appfilter(S96) 启动后再写自检报告，避免 S10 阶段误报“无进程”
+# 后台补启动 + 延迟自检：
+# - 若原镜像没有 S 链接（rcS 启动列表可能已展开），等 br-lan 起来后手动拉起 appfilter；
+# - 若已有链接，rcS 会在 S96 自己启动，这里只等待并写报告；
+# - 最多等约 60 秒，等 oafd 起来后写 /tmp/oaf-diag.log，避免 S10 阶段误报“无进程”。
 (
+    if [ "$oaf_had_link" = 0 ]; then
+        i=0
+        while [ "$i" -lt 20 ]; do
+            ip link show br-lan 2>/dev/null | grep -qE 'state UP|LOWER_UP' && break
+            sleep 1
+            i=$((i + 1))
+        done
+        /etc/init.d/appfilter start >/dev/null 2>&1
+    fi
     i=0
     while [ "$i" -lt 30 ]; do
         ps w 2>/dev/null | grep -q '[o]afd' && break
@@ -247,7 +310,7 @@ grep -q 'upstream-check.sh' /etc/crontabs/root 2>/dev/null || \
 # 其余是运行时数据/凭据/配置，固件首启自动写入 sysupgrade.conf，不依赖刷后手工补
 for p in /etc/upstream-check.conf /etc/upstream-check.state \
          /etc/AdGuardHome.yaml /etc/AdGuardHome/ /etc/smartdns-ui/ \
-         /etc/rustdesk-server/ /etc/oaf/; do
+         /etc/rustdesk-server/ /etc/oaf/ /usr/bin/lucky; do
     grep -qxF "$p" /etc/sysupgrade.conf 2>/dev/null || echo "$p" >> /etc/sysupgrade.conf
 done
 
