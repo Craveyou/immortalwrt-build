@@ -27,7 +27,7 @@
 - **NAT1**：`fullcone=1`、`fullcone6=0`、`flow_offloading=0`、`flow_offloading_hw=0`（OAF / Bandix 需要走慢路径）
 - **根分区**：2048 MB（`ROOTFS_PARTSIZE=2048`）
 - **服务默认状态**：全新安装时仅 OAF（`appfilter`）启用；AdGuardHome、SmartDNS、OpenClash、Lucky、miniupnpd 默认禁用，按需在 LuCI 启用
-  - **保留配置升级时按保存的配置校准**：配置里已启用的服务（如 AdGuardHome / SmartDNS / Lucky）会自动保留/补建开机链接并启动；未启用或还没装核心的（如 Lucky 缺 `/usr/bin/lucky`）保持禁用
+  - **保留配置升级时按保存的配置校准**：配置里已启用的服务（如 AdGuardHome / SmartDNS / Lucky）会自动保留/补建开机链接并启动；未启用的保持禁用。Lucky 核心不随固件也不进备份，但 `enabled=1` 时开机脚本会自动触发核心下载（或在 LuCI 里手动选版下载）
   - 启用 AdGuardHome 时务必选大写 `AdGuardHome`（kenzok78 界面实际使用的 init）；小写 `adguardhome` 是官方核心包自带的 init（只用它的 `/usr/bin/AdGuardHome` 二进制），脚本会永远禁用它
   - `sysupgrade -b` 不包含 `/etc/rc.d`，但升级备份会自动附带 `/etc/uci-defaults/10_disable_services`（记录升级前已禁用的服务），新固件启动时再由 `98-disable-conflicts` 按配置校准，无需手工 `enable`
 - **SmartDNS 仪表盘**：`ui=1`、`ui_port=6080`、`ui_data_dir=/etc/smartdns-ui`（持久化目录，重启不丢密码/配置）
@@ -41,7 +41,7 @@
 | AdGuard Home | kenzok78 界面 + immortalwrt/packages 核心 | 配置 `/etc/AdGuardHome.yaml`、目录 `/etc/AdGuardHome` |
 | SmartDNS 48.5 + LuCI | 核心覆盖自 packages master，界面来自 pymumu | 另含官方独立仪表盘 `smartdns-ui`（端口 6080，默认 `admin/password`，数据库 `/etc/smartdns-ui`） |
 | OpenAppFilter v7.0.3 | destan19（`appfilter` + `kmod-oaf` + `luci-app-oaf`） | 后端 ubus 对象 `fwx`，配置 `/etc/config/fwx`；已移除旧 feed 包避免版本混装 |
-| Lucky 管理插件 | whzhni1（`diy.sh` clone） | 仅界面，核心在 LuCI 手动选版下载 |
+| Lucky 管理插件 | whzhni1（`diy.sh` clone） | 仅界面；核心运行时自动下载，也可在 LuCI 手动选版 |
 | RustDesk Server | immortalwrt/packages（hbbs + hbbr） | 密钥在 `/etc/rustdesk-server/` |
 | Bandix | timsaya（核心 + 界面） | 流量统计 |
 | Argon 主题 | jerrykuku `v3.2.2` | 主题内置配置 |
@@ -64,9 +64,9 @@
 ### `sysupgrade -b` 需保留的路径
 
 固件首次启动的 `99-upstream-check` 会自动把以下路径写入 `sysupgrade.conf`：
-`/etc/upstream-check.conf`、`/etc/upstream-check.state`、`/etc/AdGuardHome.yaml`、`/etc/AdGuardHome/`、`/etc/smartdns-ui/`、`/etc/rustdesk-server/`、`/etc/oaf/`、`/usr/bin/lucky`。
+`/etc/upstream-check.conf`、`/etc/upstream-check.state`、`/etc/AdGuardHome.yaml`、`/etc/AdGuardHome/`、`/etc/smartdns-ui/`、`/etc/rustdesk-server/`、`/etc/oaf/`。
 
-> 注意：`/usr/bin/lucky` 是运行时下载的 Lucky 核心，必须列入保留清单，否则保留配置升级后配置还在但二进制丢失、服务起不来。旧备份若不含这条，先在路由器执行 `echo /usr/bin/lucky >> /etc/sysupgrade.conf` 后重新 `sysupgrade -b`。
+> 注意：Lucky 核心 `/usr/bin/lucky` 运行时下载、不列入保留清单；保留配置升级后配置 `enabled=1` 会自动补建自启链接，开机时由 lucky init 自动下载核心（也可在 LuCI 里手动选版下载）。
 >
 > 全新安装（`sysupgrade -n`）不走上述自动校准，且备份不含 `/etc/rc.d`；恢复备份后仍需手动执行一次 `for s in AdGuardHome smartdns lucky; do /etc/init.d/$s enable; done`。
 

@@ -143,9 +143,11 @@ if [ -x /etc/init.d/smartdns ]; then
     fi
 fi
 
-# Lucky：配置启用且核心 /usr/bin/lucky 存在才开（全新安装核心尚未下载，保持禁用）
+# Lucky：按配置 enabled=1 还原自启，不要求核心 /usr/bin/lucky 已存在
+# （核心运行时下载，不随固件/配置备份；lucky 的 init 在核心缺失时会自动触发下载脚本，
+#  保留配置升级后开机会自行补下核心。全新安装默认 enabled=0，仍走 disable 分支）
 if [ -x /etc/init.d/lucky ]; then
-    if [ "$(uci_one lucky.lucky.enabled)" = "1" ] && [ -x /usr/bin/lucky ]; then
+    if [ "$(uci_one lucky.lucky.enabled)" = "1" ]; then
         ensure_enabled lucky
     else
         /etc/init.d/lucky disable 2>/dev/null
@@ -170,11 +172,9 @@ if [ -x /etc/init.d/miniupnpd ]; then
     fi
 fi
 
-# Docker / mwan3 / pbr：不使用，保持关闭
-# 注意：不要把 oaf 写进列表，OAF 的 init 叫 appfilter，由 99-oaf-enable 负责启用。
-for svc in dockerd mwan3 pbr; do
-    [ -x /etc/init.d/$svc ] && /etc/init.d/$svc disable 2>/dev/null
-done
+# 注意：不要把 oaf/dockerd/mwan3/pbr 写进任何服务列表：
+#   - OAF 的 init 叫 appfilter（不是 oaf），由 99-oaf-enable 负责启用；
+#   - dockerd / mwan3 / pbr 未选入本固件，不存在对应的 init 脚本。
 
 logger -t disable-conflicts "Service boot links reconciled from saved config"
 EOF
@@ -310,7 +310,7 @@ grep -q 'upstream-check.sh' /etc/crontabs/root 2>/dev/null || \
 # 其余是运行时数据/凭据/配置，固件首启自动写入 sysupgrade.conf，不依赖刷后手工补
 for p in /etc/upstream-check.conf /etc/upstream-check.state \
          /etc/AdGuardHome.yaml /etc/AdGuardHome/ /etc/smartdns-ui/ \
-         /etc/rustdesk-server/ /etc/oaf/ /usr/bin/lucky; do
+         /etc/rustdesk-server/ /etc/oaf/; do
     grep -qxF "$p" /etc/sysupgrade.conf 2>/dev/null || echo "$p" >> /etc/sysupgrade.conf
 done
 
