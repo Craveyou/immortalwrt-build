@@ -181,7 +181,19 @@ jobs:
             && echo "旧 feed open-app-filter 已移除" \
             || { echo "错误：旧 feed open-app-filter 仍存在，会和 v7 包冲突"; exit 1; }
 
-      - name: Verify built-in fullcone support
+                # OpenClash：diy.sh 克隆的 package/openclash 版本更新，但 feed 里有同名 luci-app-openclash，
+          # 上一版编译时 feed 包获胜（实际编进固件的是旧版 0.47.156，克隆版 0.48.002 被忽略）。
+          # 必须在 feeds install 之后删掉 feed 同名包，否则 .config 的 luci-app-openclash 永远解析到 feed。
+          rm -rf feeds/luci/applications/luci-app-openclash
+          rm -rf package/feeds/luci/luci-app-openclash
+          echo "===== OpenClash 确认 ====="
+          grep -E '^PKG_NAME|^PKG_VERSION' package/openclash/luci-app-openclash/Makefile
+          test ! -e package/feeds/luci/luci-app-openclash \
+            && test ! -e feeds/luci/applications/luci-app-openclash \
+            && echo "旧 feed luci-app-openclash 已移除" \
+            || { echo "错误：旧 feed luci-app-openclash 仍存在，会覆盖克隆的新版"; exit 1; }
+
+- name: Verify built-in fullcone support
         run: |
           cd source
           echo "===== ImmortalWrt 25.12.2 自带 fullcone，无需额外补丁 ====="
