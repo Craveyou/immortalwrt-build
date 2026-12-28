@@ -1,10 +1,10 @@
 # ImmortalWrt 25.12.2 定制固件（x86_64 / PVE）
 
 <!-- BUILD-INFO:START -->
-> **最近一次编译**：`v25.12.2-20261222-1727-247a530`（2026-12-23 01:27:55 CST）
-> - 源码版本：`v25.12.2` ｜ 构建提交：`247a530`
+> **最近一次编译**：`v25.12.2-20261228-1859-babf609`（2026-12-29 02:59:08 CST）
+> - 源码版本：`v25.12.2` ｜ 构建提交：`babf609`
 > - 推荐产物：`ext4-combined-efi.img.gz`
-> - Release：[查看发布页](https://github.com/Craveyou/immortalwrt-build/releases/tag/v25.12.2-20261222-1727-247a530)
+> - Release：[查看发布页](https://github.com/Craveyou/immortalwrt-build/releases/tag/v25.12.2-20261228-1859-babf609)
 <!-- BUILD-INFO:END -->
 
 > 每次编译成功后，`Build ImmortalWrt` 工作流会自动更新上面的编译信息、发布页 Release Notes，并把 README 的变更提交回 `main`。
