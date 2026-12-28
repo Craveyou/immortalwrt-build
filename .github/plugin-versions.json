@@ -3,10 +3,10 @@
   "openclash": "0.48.002",
   "oaf": "7.0.3-r1",
   "kenzok_adguard": "1.1-r3",
-  "adguardhome": "1.0.2-r1",
-  "smartdns": "48.5-r1",
+  "adguardhome": "1.0.3-r1",
+  "smartdns": "48.5-r2",
   "luci_app_smartdns": "48.5-r1",
-  "argon": "3.2.2-r20261214",
+  "argon": "3.2.3-r20261222",
   "bandix_core": "0.12.12-r1",
   "bandix_luci": "0.12.12-r5"
 }
