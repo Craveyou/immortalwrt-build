@@ -50,12 +50,12 @@ git clone --depth=1 https://github.com/kenzok78/luci-app-adguardhome package/ken
 echo "--- AdGuard Home 第三方版已克隆（待 build.yml 接管）---"
 grep -E '^PKG_NAME|^PKG_VERSION|^LUCI_DEPENDS' package/kenzok78-adguardhome/Makefile
 
-# --- 1e. Argon 主题 v3.2.2（2026-12-14 最新稳定版，替代 feeds 锁定的 2.4.7）---
+# --- 1e. Argon 主题 v3.2.3（2026-12-22 最新稳定版，替代 feeds 锁定的 2.4.7）---
 # v3.0 起主题设置已并入 luci-theme-argon（内置配置页与 RPC），不再需要独立 luci-app-argon-config；
 # 旧独立插件（1.0-r20261008）会重复安装主题内置的配置页/图标，报 "trying to overwrite ... owned by luci-theme-argon"。
 # 翻译包名沿用 luci-i18n-argon-config-<lang>（上游 Makefile 里 LUCI_BASENAME:=argon-config）。
 # 仓库根目录就是包，先克隆到临时目录，稍后由 build.yml 在 feeds install 之后接管替换 feed 同名包。
-git clone --depth=1 --branch v3.2.2 https://github.com/jerrykuku/luci-theme-argon package/argon-theme-src
+git clone --depth=1 --branch v3.2.3 https://github.com/jerrykuku/luci-theme-argon package/argon-theme-src
 echo "--- Argon 主题已克隆（待 build.yml 接管）---"
 grep -E '^PKG_VERSION|^PKG_RELEASE|^LUCI_BASENAME' package/argon-theme-src/Makefile
 

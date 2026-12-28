@@ -105,8 +105,8 @@ jobs:
           #    ci-artifacts.rust-lang.org 的预编译 LLVM 已 404（实测 1.96.1 同样 404）。
           #    按 openwrt/packages 上游修复：改为 false 让 rust 现场编 LLVM，并去掉 --ci false。
           #    注意：只有选了 smartdns-ui 这类 Rust 包才会触发 rust host 编译。
-          # 2. adguardhome 0.107.78 -> 1.0.2（当前 master；上游最新稳定 v1.0.2；需要 go 1.27）
-          # 3. smartdns 48.4 -> 48.5（上游最新稳定 Release48.5，2026-11-20）；master 的 Makefile 同时定义官方仪表盘包 smartdns-ui
+          # 2. adguardhome 0.107.78 -> 1.0.3（当前 master；上游最新稳定 v1.0.3；需要 go 1.27）
+          # 3. smartdns 48.4 -> 48.5-r2（上游最新稳定 48.5，2026-12-28 master 为 r2）；master 的 Makefile 同时定义官方仪表盘包 smartdns-ui
           # 4. golang 1.26 -> 1.27（adguardhome 1.0.x 的 go.mod 要求 go 1.27.4）
           # 注意：必须放在 feeds install 之后执行（feeds update 会重置该目录）。
           cd source
@@ -147,7 +147,7 @@ jobs:
           echo "===== AdGuard Home 第三方版确认 ====="
           grep -E '^PKG_NAME|^PKG_VERSION|^LUCI_DEPENDS' package/luci-app-adguardhome/Makefile
 
-          # Argon 主题 v3.2.2（2026-12-14 最新稳定版；替代 feed 锁定的 2.4.7）
+          # Argon 主题 v3.2.3（2026-12-22 最新稳定版；替代 feed 锁定的 2.4.7）
           # v3.0 起主题内置 Argon 配置；必须删掉 feed 同名主题与旧独立 luci-app-argon-config，否则文件冲突
           rm -rf feeds/luci/themes/luci-theme-argon
           rm -rf package/feeds/luci/luci-theme-argon

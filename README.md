@@ -39,12 +39,12 @@
 |---|---|---|
 | OpenClash | vernesong（`diy.sh` clone） | 仅界面，Mihomo 内核在 LuCI「版本更新」下载 |
 | AdGuard Home | kenzok78 界面 + immortalwrt/packages 核心 | 配置 `/etc/AdGuardHome.yaml`、目录 `/etc/AdGuardHome` |
-| SmartDNS 48.5 + LuCI | 核心覆盖自 packages master，界面来自 pymumu | 另含官方独立仪表盘 `smartdns-ui`（端口 6080，默认 `admin/password`，数据库 `/etc/smartdns-ui`） |
+| SmartDNS 48.5-r2 + LuCI | 核心/仪表盘覆盖自 packages master（当前 48.5-r2），界面来自 pymumu | 另含官方独立仪表盘 `smartdns-ui`（端口 6080，默认 `admin/password`，数据库 `/etc/smartdns-ui`） |
 | OpenAppFilter v7.0.3 | destan19（`appfilter` + `kmod-oaf` + `luci-app-oaf`） | 后端 ubus 对象 `fwx`，配置 `/etc/config/fwx`；已移除旧 feed 包避免版本混装 |
 | Lucky 管理插件 | whzhni1（`diy.sh` clone） | 仅界面；核心运行时自动下载，也可在 LuCI 手动选版 |
 | RustDesk Server | immortalwrt/packages（hbbs + hbbr） | 密钥在 `/etc/rustdesk-server/` |
 | Bandix | timsaya（核心 + 界面） | 流量统计 |
-| Argon 主题 | jerrykuku `v3.2.2` | 主题内置配置 |
+| Argon 主题 | jerrykuku `v3.2.3` | 主题内置配置 |
 | 其他 | 官方 feed | UPnP、Arpbind、DiskMan、ttyd、WOL/timewol、autoreboot、attendedsysupgrade、irqbalance 等 |
 
 ## 编译
@@ -82,7 +82,7 @@
 ## 插件更新方式
 
 - **每次重新 Run workflow 自动拉最新**：Lucky 界面、OpenClash、OAF、kenzok78 AdGuard 界面、pymumu SmartDNS 界面、SmartDNS 核心/仪表盘、AdGuardHome 核心、Bandix
-- **需手动改版本**：Argon 主题（`diy.sh` 锁定 `--branch v3.2.2`）、ImmortalWrt 本体（改 `version` 或更新 `feeds.conf.default`）
+- **需手动改版本**：Argon 主题（`diy.sh` 锁定 `--branch v3.2.3`）、ImmortalWrt 本体（改 `version` 或更新 `feeds.conf.default`）
 - **运行时下载**：OpenClash 的 Mihomo 内核、Lucky 核心
 
 ---

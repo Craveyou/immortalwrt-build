@@ -87,7 +87,7 @@ PLUGINS = [
         "repo": "jerrykuku/luci-theme-argon",
         "ref": "HEAD",
         "makefile": "Makefile",
-        "pinned_tag": "v3.2.2",
+        "pinned_tag": "v3.2.3",
         "howto": "diy.sh 固定了 --branch {pinned_tag}；需去上游确认新 tag，改完 diy.sh 后重跑 Actions。",
     },
     {
