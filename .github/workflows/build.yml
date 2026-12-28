@@ -100,19 +100,24 @@ jobs:
 
       - name: Fix rust / adguardhome / smartdns / golang packages
         run: |
-          # 25.12.2 锁定 feeds（2026-09-06）里以下包落后上游稳定版，用 immortalwrt/packages master 目录覆盖：
-          # 1. rust 1.96.0 -> 1.96.1；但 immortalwrt/packages master 的 Makefile 仍写 llvm.download-ci-llvm=true，
-          #    ci-artifacts.rust-lang.org 的预编译 LLVM 已 404（实测 1.96.1 同样 404）。
-          #    按 openwrt/packages 上游修复：改为 false 让 rust 现场编 LLVM，并去掉 --ci false。
-          #    注意：只有选了 smartdns-ui 这类 Rust 包才会触发 rust host 编译。
-          # 2. adguardhome 0.107.78 -> 1.0.3（当前 master；上游最新稳定 v1.0.3；需要 go 1.27）
-          # 3. smartdns 48.4 -> 48.5-r2（上游最新稳定 48.5，2026-12-28 master 为 r2）；master 的 Makefile 同时定义官方仪表盘包 smartdns-ui
-          # 4. golang 1.26 -> 1.27（adguardhome 1.0.x 的 go.mod 要求 go 1.27.4）
+          # 25.12.2 锁定 feeds（2026-09-06）里以下包落后上游稳定版（2026-12-28 修正）：
+          # 1. rust：2026-12-20 上游 immortalwrt/packages master 已删除 lang/rust（Rust 工具链移入新版 build 系统 include/），
+          #    25.12.2 base 没有该机制，因此不再从 master 覆盖，直接用 feed 自带的 rust 1.96.0；
+          #    但仍需按 openwrt/packages 上游修复，就地把 llvm.download-ci-llvm 改为 false 并去掉 --ci false
+          #    （ci-artifacts.rust-lang.org 的预编译 LLVM 已 404；只有选了 smartdns-ui 才会触发 rust host 编译）。
+          # 2. adguardhome 0.107.78 -> 1.0.3（master；需要 go 1.27），复制 master；其 include ../../lang/golang 仍兼容旧 base。
+          # 3. smartdns：48.4 -> 48.5-r1，固定取 2026-12-10 提交 aac448d2694378962936c3f2b5cb5b45b68f489f 的 net/smartdns。
+          #    master 在 2026-12-23 合并官方源后改为新 build 系统 Rust 集成（include $(INCLUDE_DIR)/rust-*.mk），
+          #    48.5-r2 的 Makefile 在 25.12.2 base 上无法 include；r1 与 r2 的 smartdns 源码相同（PKG_VERSION 48.5）。
+          # 4. golang 1.26 -> 1.27（master 1.27.5；adguardhome 1.0.x 的 go.mod 要求 go 1.27）。
           # 注意：必须放在 feeds install 之后执行（feeds update 会重置该目录）。
           cd source
           git clone --depth=1 https://github.com/immortalwrt/packages.git /tmp/pkgfeed-fix
-          rm -rf feeds/packages/lang/rust
-          cp -a /tmp/pkgfeed-fix/lang/rust feeds/packages/lang/
+          # smartdns 固定到兼容 25.12.2 旧 Rust 集成的 48.5-r1 提交（master 的 r2 已改用新 build 系统 include）
+          git -C /tmp/pkgfeed-fix fetch --depth=1 origin aac448d2694378962936c3f2b5cb5b45b68f489f
+          git -C /tmp/pkgfeed-fix checkout FETCH_HEAD -- net/smartdns
+          # rust 用 feed 自带 1.96.0（master 已无 lang/rust），就地打 LLVM 预编译补丁
+          test -f feeds/packages/lang/rust/Makefile || { echo "错误：feed 中缺少 lang/rust/Makefile"; exit 1; }
           sed -i 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' feeds/packages/lang/rust/Makefile
           sed -i '/--ci false/d' feeds/packages/lang/rust/Makefile
           rm -rf feeds/packages/net/adguardhome feeds/packages/lang/golang feeds/packages/net/smartdns
@@ -121,7 +126,7 @@ jobs:
           cp -a /tmp/pkgfeed-fix/lang/golang feeds/packages/lang/
           rm -rf /tmp/pkgfeed-fix
           echo "===== 覆盖确认 ====="
-          grep -E '^PKG_VERSION' feeds/packages/lang/rust/Makefile
+          grep -E '^PKG_VERSION|^PKG_RELEASE' feeds/packages/lang/rust/Makefile
           grep -n 'download-ci-llvm' feeds/packages/lang/rust/Makefile
           if grep -q -- '--set=llvm.download-ci-llvm=false' feeds/packages/lang/rust/Makefile \
              && ! grep -q -- '--ci false' feeds/packages/lang/rust/Makefile; then
@@ -130,8 +135,11 @@ jobs:
             echo "错误：rust Makefile 的 download-ci-llvm 补丁未生效"
             exit 1
           fi
-          grep -E '^PKG_VERSION' feeds/packages/net/adguardhome/Makefile
-          grep -E '^PKG_VERSION' feeds/packages/net/smartdns/Makefile
+          grep -E '^PKG_VERSION|^PKG_RELEASE' feeds/packages/net/adguardhome/Makefile
+          grep -E '^PKG_VERSION|^PKG_RELEASE' feeds/packages/net/smartdns/Makefile
+          grep -q 'rust-package.mk' feeds/packages/net/smartdns/Makefile \
+            && echo "smartdns 为兼容旧基座的 rust-package.mk 集成（48.5-r1）" \
+            || { echo "错误：smartdns Makefile 不是兼容 25.12.2 的版本（被 master 新 Rust 集成覆盖）"; exit 1; }
           grep -qE 'Package/smartdns-ui|BuildPackage,smartdns-ui' feeds/packages/net/smartdns/Makefile \
             && echo "smartdns-ui 仪表盘包定义存在" \
             || { echo "错误：覆盖后的 smartdns Makefile 没有 smartdns-ui 包定义"; exit 1; }
