@@ -15,7 +15,7 @@ jobs:
       contents: write   # 允许编译成功后创建 GitHub Release 并上传固件
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install build dependencies
         run: |
@@ -65,7 +65,7 @@ jobs:
           git clone -b "$VER" --depth=1 https://github.com/immortalwrt/immortalwrt.git source
 
       - name: Cache ccache (compiler results)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: source/.ccache
           key: ccache-${{ runner.os }}-${{ hashFiles('.config', 'feeds.conf.default') }}
@@ -73,7 +73,7 @@ jobs:
             ccache-${{ runner.os }}-
 
       - name: Cache downloaded source tarballs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: source/dl
           key: dl-${{ runner.os }}-${{ hashFiles('feeds.conf.default') }}
@@ -305,7 +305,7 @@ jobs:
           echo "全部产物均小于 2GiB，安全"
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: immortalwrt-firmware
           path: artifacts/*
