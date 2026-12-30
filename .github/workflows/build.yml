@@ -68,16 +68,20 @@ jobs:
         uses: actions/cache@v6
         with:
           path: source/.ccache
-          key: ccache-${{ runner.os }}-${{ hashFiles('.config', 'feeds.conf.default') }}
+          # key 带 run_id+attempt：GitHub 缓存不可变，key 不变则新 ccache 永远存不回去；
+          # 每次新 key 保证滚动保存，restore-keys 按 hash 前缀恢复最近一份同配置缓存
+          key: ccache-${{ runner.os }}-${{ hashFiles('.config', 'feeds.conf.default') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            ccache-${{ runner.os }}-${{ hashFiles('.config', 'feeds.conf.default') }}-
             ccache-${{ runner.os }}-
 
       - name: Cache downloaded source tarballs
         uses: actions/cache@v6
         with:
           path: source/dl
-          key: dl-${{ runner.os }}-${{ hashFiles('feeds.conf.default') }}
+          key: dl-${{ runner.os }}-${{ hashFiles('feeds.conf.default') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            dl-${{ runner.os }}-${{ hashFiles('feeds.conf.default') }}-
             dl-${{ runner.os }}-
 
       - name: Install feeds (must run BEFORE placing .config)
@@ -95,8 +99,9 @@ jobs:
         run: |
           cd source
           bash ../diy.sh
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
+          # 不再重复 feeds update/install：diy.sh 只往 package/ 克隆第三方包（Lucky/OpenClash 等），
+          # 不改 feeds.conf.default，package/ 下的包在 defconfig 时自动扫描；
+          # 上一步已装完 feeds，重复一遍只是空转几分钟，还可能把 feed 目录重置回锁定状态
 
       - name: Fix rust / adguardhome / smartdns / golang packages
         run: |
@@ -264,8 +269,9 @@ jobs:
       - name: Download dependencies
         run: |
           cd source
-          make -j$(nproc) download
-          make -j$(nproc) download || true
+          # 第一次失败才重试（网络抖动），成功就不空转第二遍；两次都失败也继续，
+          # 让 Build 步骤在真正缺包时报错（与原第二遍 || true 的容错语义一致）
+          make -j$(nproc) download || make -j$(nproc) download || true
 
       - name: Build firmware
         run: |
