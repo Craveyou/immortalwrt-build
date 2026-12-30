@@ -10,7 +10,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: write   # 允许编译成功后创建 GitHub Release 并上传固件
     steps:
@@ -312,6 +312,7 @@ jobs:
           retention-days: 7
 
       - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main'
         id: release
         run: |
           cd "$GITHUB_WORKSPACE"
